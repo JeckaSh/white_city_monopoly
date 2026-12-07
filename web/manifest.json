@@ -1,0 +1,43 @@
+{
+    "id": "./",
+    "name": "Белый: Монополия",
+    "short_name": "Белый",
+    "start_url": "./",
+    "scope": "./",
+    "display": "standalone",
+    "display_override": ["standalone", "minimal-ui"],
+    "background_color": "#0F1C18",
+    "theme_color": "#0F1C18",
+    "description": "Настольная экономическая игра по достопримечательностям и историческим местам города Белый Тверской области.",
+    "orientation": "any",
+    "lang": "ru-RU",
+    "dir": "ltr",
+    "categories": ["games", "board", "entertainment"],
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}
