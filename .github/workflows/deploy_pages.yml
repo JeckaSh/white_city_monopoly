@@ -15,8 +15,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build_and_deploy:
+  build:
     runs-on: ubuntu-latest
+    outputs:
+      artifact_name: ${{ steps.artifact_meta.outputs.name }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,17 +35,31 @@ jobs:
       - name: Run tests
         run: flutter test
 
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
       - name: Build Flutter Web PWA for GitHub Pages
         run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
 
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
+      - name: Prepare unique artifact name per attempt
+        id: artifact_meta
+        run: echo "name=github-pages-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
+          name: ${{ steps.artifact_meta.outputs.name }}
           path: build/web
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact_name }}
