@@ -182,7 +182,7 @@ class _MultiplayerLobbyViewState extends State<MultiplayerLobbyView> {
             ),
             const SizedBox(height: 6),
             const Text(
-              'Устанавливаем защищённый канал связи между игроками',
+              'Подключаемся по защищённому каналу (порт 443 + резервные узлы)',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppTheme.mutedText, fontSize: 13),
             ),
@@ -451,6 +451,19 @@ class _MultiplayerLobbyViewState extends State<MultiplayerLobbyView> {
                   icon: const Icon(Icons.copy_rounded, size: 17),
                   label: const Text('Скопировать 6-значный код'),
                 ),
+                const SizedBox(height: 10),
+                _buildConnectionStatusBadge(mp),
+                if (mp.isHost) ...<Widget>[
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Держите эту вкладку открытой на экране, пока гости входят по коду',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppTheme.mutedText,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -689,6 +702,48 @@ class _MultiplayerLobbyViewState extends State<MultiplayerLobbyView> {
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildConnectionStatusBadge(MultiplayerService mp) {
+    final online = mp.isTransportConnected;
+    final relays = mp.connectedRelayCount;
+    final color = online ? const Color(0xFF81C784) : const Color(0xFFFFB74D);
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: mp.resumeConnection,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: color.withValues(alpha: 0.5)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              online ? Icons.wifi_tethering_rounded : Icons.sync_problem_rounded,
+              size: 15,
+              color: color,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                online
+                    ? 'Сеть активна (каналов: $relays)'
+                    : 'Переподключение... (нажмите, чтобы обновить)',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

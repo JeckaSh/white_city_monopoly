@@ -1,21 +1,27 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../domain/models/multiplayer_models.dart';
 import '../../domain/models/player.dart';
 import '../../ui/features/game/view_models/game_view_model.dart';
 import 'room_transport.dart';
 
-class MultiplayerService extends ChangeNotifier {
+class MultiplayerService extends ChangeNotifier with WidgetsBindingObserver {
   MultiplayerService({
     RoomTransportFactory? transportFactory,
     Random? random,
-    this.joinTimeout = const Duration(seconds: 6),
+    this.joinTimeout = const Duration(seconds: 14),
   })  : _transportFactory = transportFactory ?? MqttWsRoomTransport.new,
         _random = random ?? Random() {
     peerId = 'peer_${_generateHexId(10)}';
+    try {
+      WidgetsBinding.instance.addObserver(this);
+      _lifecycleObserverAttached = true;
+    } catch (_) {
+      // Plain Dart unit tests without WidgetsFlutterBinding
+    }
   }
 
   static const List<int> _palette = <int>[
@@ -37,11 +43,15 @@ class MultiplayerService extends ChangeNotifier {
   final Duration joinTimeout;
 
   late final String peerId;
+  bool _lifecycleObserverAttached = false;
 
   RoomTransport? _transport;
   StreamSubscription<Map<String, dynamic>>? _transportSub;
+  StreamSubscription<int>? _relayCountSub;
   Timer? _lobbyHeartbeatTimer;
   Completer<bool>? _joinCompleter;
+  bool _sawRecentHostRoomActivity = false;
+  int _lastRelayCount = 0;
 
   GameViewModel? _attachedViewModel;
 
@@ -63,6 +73,9 @@ class MultiplayerService extends ChangeNotifier {
   String? _errorMessage;
   String? get errorMessage => _errorMessage;
 
+  bool get isTransportConnected => _transport?.isConnected ?? false;
+  int get connectedRelayCount => _transport?.connectedRelayCount ?? 0;
+
   final Map<String, String> _peerToPlayerId = <String, String>{};
   int _nextSlotCounter = 1;
   bool _disposed = false;
@@ -80,6 +93,63 @@ class MultiplayerService extends ChangeNotifier {
 
   void attachViewModel(GameViewModel viewModel) {
     _attachedViewModel = viewModel;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      resumeConnection();
+    }
+  }
+
+  /// Wakes up dropped WebSocket relays after phone screen lock or app switch
+  /// (e.g. returning from Telegram/WhatsApp after sharing the 6-digit code).
+  void resumeConnection() {
+    final t = _transport;
+    if (t == null ||
+        (_status != MultiplayerStatus.inLobby &&
+            _status != MultiplayerStatus.inMatch &&
+            _status != MultiplayerStatus.connecting)) {
+      return;
+    }
+    t.ensureConnected();
+    _syncStateAfterReconnect();
+    _safeNotify();
+  }
+
+  void _syncStateAfterReconnect() {
+    final t = _transport;
+    if (t == null || !t.isConnected) return;
+
+    if (_isHost) {
+      if (_status == MultiplayerStatus.inLobby) {
+        _broadcastLobbyState();
+      } else if (_status == MultiplayerStatus.inMatch) {
+        final vm = _attachedViewModel;
+        if (vm != null) {
+          _broadcastGameSnapshot(vm.exportMultiplayerSnapshot());
+        }
+      }
+    } else if (_status == MultiplayerStatus.inMatch) {
+      t.send(<String, dynamic>{
+        'type': 'sync_request',
+        'senderPeerId': peerId,
+      });
+    }
+  }
+
+  void _attachTransportListeners(RoomTransport transport) {
+    _lastRelayCount = 0;
+    _transportSub = transport.messages.listen(_onMessageReceived);
+    _relayCountSub = transport.relayCountChanges.listen((count) {
+      final wasDisconnected = _lastRelayCount == 0 && count > 0;
+      final gainedNewRelay = count > _lastRelayCount;
+      _lastRelayCount = count;
+      if (wasDisconnected || (gainedNewRelay && _isHost)) {
+        _syncStateAfterReconnect();
+      }
+      _safeNotify();
+    });
   }
 
   void clearError() {
@@ -122,10 +192,11 @@ class MultiplayerService extends ChangeNotifier {
 
     final transport = _transportFactory();
     _transport = transport;
+    _attachTransportListeners(transport);
 
     try {
       await transport.connect(code);
-      _transportSub = transport.messages.listen(_onMessageReceived);
+      _lastRelayCount = transport.connectedRelayCount;
 
       _nextSlotCounter = 1;
       _slots = <LobbySlot>[
@@ -148,7 +219,8 @@ class MultiplayerService extends ChangeNotifier {
     } catch (e) {
       await _cleanupTransport();
       _status = MultiplayerStatus.error;
-      _errorMessage = 'Не удалось создать комнату: проверьте интернет-соединение.';
+      _errorMessage =
+          'Не удалось создать комнату: проверьте интернет-соединение.';
       _safeNotify();
       return null;
     }
@@ -173,14 +245,17 @@ class MultiplayerService extends ChangeNotifier {
     _roomCode = normalized;
     _errorMessage = null;
     _slots = <LobbySlot>[];
+    _sawRecentHostRoomActivity = false;
     _safeNotify();
 
     final transport = _transportFactory();
     _transport = transport;
+    _attachTransportListeners(transport);
 
+    Timer? retryTimer;
     try {
       await transport.connect(normalized);
-      _transportSub = transport.messages.listen(_onMessageReceived);
+      _lastRelayCount = transport.connectedRelayCount;
 
       final completer = Completer<bool>();
       _joinCompleter = completer;
@@ -188,10 +263,13 @@ class MultiplayerService extends ChangeNotifier {
       final cleanedName = nickname.trim().isEmpty ? 'Игрок' : nickname.trim();
       _sendJoinRequest(cleanedName);
 
-      // Second join request retry in case first frame arrived right during broker subscribe
-      final retryTimer = Timer(const Duration(milliseconds: 1400), () {
-        if (!completer.isCompleted && _transport?.isConnected == true) {
-          _sendJoinRequest(cleanedName);
+      // Periodic retries handle broker subscribe jitter & host returning from messenger
+      retryTimer = Timer.periodic(const Duration(milliseconds: 1400), (_) {
+        if (!completer.isCompleted && _transport != null) {
+          _transport!.ensureConnected();
+          if (_transport!.isConnected) {
+            _sendJoinRequest(cleanedName);
+          }
         }
       });
 
@@ -202,8 +280,11 @@ class MultiplayerService extends ChangeNotifier {
       retryTimer.cancel();
 
       if (!joined) {
-        final msg = _errorMessage ??
-            'Комната $normalized не найдена или ведущий уже закрыл её.';
+        final fallbackMsg = _sawRecentHostRoomActivity
+            ? 'Комната $normalized найдена, но телефон ведущего сейчас свёрнут '
+                'или заблокирован. Откройте экран игры у ведущего и повторите вход.'
+            : 'Комната $normalized не найдена или ведущий уже закрыл её.';
+        final msg = _errorMessage ?? fallbackMsg;
         await _cleanupTransport();
         _status = MultiplayerStatus.error;
         _errorMessage = msg;
@@ -213,6 +294,7 @@ class MultiplayerService extends ChangeNotifier {
 
       return true;
     } catch (_) {
+      retryTimer?.cancel();
       await _cleanupTransport();
       _status = MultiplayerStatus.error;
       _errorMessage =
@@ -220,6 +302,7 @@ class MultiplayerService extends ChangeNotifier {
       _safeNotify();
       return false;
     } finally {
+      retryTimer?.cancel();
       _joinCompleter = null;
     }
   }
@@ -249,6 +332,7 @@ class MultiplayerService extends ChangeNotifier {
         if (removed.peerId != null) {
           _transport?.send(<String, dynamic>{
             'type': 'slot_removed',
+            'senderPeerId': peerId,
             'targetPeerId': removed.peerId,
             'reason': 'Ведущий уменьшил лимит игроков в комнате.',
           });
@@ -299,6 +383,7 @@ class MultiplayerService extends ChangeNotifier {
     if (removed.peerId != null) {
       _transport?.send(<String, dynamic>{
         'type': 'slot_removed',
+        'senderPeerId': peerId,
         'targetPeerId': removed.peerId,
         'reason': 'Ведущий освободил место в комнате.',
       });
@@ -379,12 +464,15 @@ class MultiplayerService extends ChangeNotifier {
     );
 
     final initialSnapshot = vm.exportMultiplayerSnapshot();
-    _transport?.send(<String, dynamic>{
-      'type': 'match_started',
-      'senderPeerId': peerId,
-      'peerToPlayerId': Map<String, String>.of(_peerToPlayerId),
-      'snapshot': initialSnapshot,
-    });
+    _transport?.send(
+      <String, dynamic>{
+        'type': 'match_started',
+        'senderPeerId': peerId,
+        'peerToPlayerId': Map<String, String>.of(_peerToPlayerId),
+        'snapshot': initialSnapshot,
+      },
+      retain: true,
+    );
 
     _safeNotify();
     return true;
@@ -392,11 +480,15 @@ class MultiplayerService extends ChangeNotifier {
 
   void _broadcastGameSnapshot(Map<String, dynamic> snapshot) {
     if (!_isHost || _status != MultiplayerStatus.inMatch) return;
-    _transport?.send(<String, dynamic>{
-      'type': 'game_snapshot',
-      'senderPeerId': peerId,
-      'snapshot': snapshot,
-    });
+    _transport?.send(
+      <String, dynamic>{
+        'type': 'game_snapshot',
+        'senderPeerId': peerId,
+        'peerToPlayerId': Map<String, String>.of(_peerToPlayerId),
+        'snapshot': snapshot,
+      },
+      retain: true,
+    );
   }
 
   void _sendRemoteActionToHost(RemotePlayerAction action) {
@@ -429,19 +521,23 @@ class MultiplayerService extends ChangeNotifier {
       case 'join_request':
         if (sender == null) return;
         if (_status == MultiplayerStatus.inMatch) {
-          // Allow seamless reconnect if this peer was already in the match!
+          // Allow seamless reconnect if this peer was already in the match
           final existingPid = _peerToPlayerId[sender];
           final vm = _attachedViewModel;
           if (existingPid != null && vm != null) {
-            _transport?.send(<String, dynamic>{
-              'type': 'match_started',
-              'senderPeerId': peerId,
-              'peerToPlayerId': Map<String, String>.of(_peerToPlayerId),
-              'snapshot': vm.exportMultiplayerSnapshot(),
-            });
+            _transport?.send(
+              <String, dynamic>{
+                'type': 'match_started',
+                'senderPeerId': peerId,
+                'peerToPlayerId': Map<String, String>.of(_peerToPlayerId),
+                'snapshot': vm.exportMultiplayerSnapshot(),
+              },
+              retain: true,
+            );
           } else {
             _transport?.send(<String, dynamic>{
               'type': 'join_rejected',
+              'senderPeerId': peerId,
               'targetPeerId': sender,
               'reason': 'Партия в этой комнате уже началась.',
             });
@@ -461,6 +557,7 @@ class MultiplayerService extends ChangeNotifier {
         if (_slots.length >= _maxPlayers) {
           _transport?.send(<String, dynamic>{
             'type': 'join_rejected',
+            'senderPeerId': peerId,
             'targetPeerId': sender,
             'reason': 'Комната заполнена ($_maxPlayers/$_maxPlayers).',
           });
@@ -483,6 +580,17 @@ class MultiplayerService extends ChangeNotifier {
         ];
         _broadcastLobbyState();
         _safeNotify();
+
+      case 'sync_request':
+        if (sender == null) return;
+        if (_status == MultiplayerStatus.inLobby) {
+          _broadcastLobbyState();
+        } else if (_status == MultiplayerStatus.inMatch) {
+          final vm = _attachedViewModel;
+          if (vm != null && _peerToPlayerId.containsKey(sender)) {
+            _broadcastGameSnapshot(vm.exportMultiplayerSnapshot());
+          }
+        }
 
       case 'update_token':
         if (sender == null || _status != MultiplayerStatus.inLobby) return;
@@ -535,6 +643,16 @@ class MultiplayerService extends ChangeNotifier {
   ) {
     switch (type) {
       case 'lobby_state':
+        final sentAtMs = msg['sentAtMs'] as int?;
+        if (sentAtMs != null) {
+          final ageMs = DateTime.now().millisecondsSinceEpoch - sentAtMs;
+          if (ageMs < 180000) {
+            _sawRecentHostRoomActivity = true;
+          }
+        } else {
+          _sawRecentHostRoomActivity = true;
+        }
+
         final rawSlots = (msg['slots'] as List<dynamic>? ?? <dynamic>[])
             .cast<Map<String, dynamic>>();
         final parsedSlots = rawSlots.map(LobbySlot.fromJson).toList();
@@ -570,6 +688,10 @@ class MultiplayerService extends ChangeNotifier {
         });
 
       case 'host_closed':
+        if (_status == MultiplayerStatus.connecting) {
+          // Ignore stale host_closed if still trying to join
+          return;
+        }
         final vm = _attachedViewModel;
         leaveRoom(silent: true).then((_) async {
           if (vm != null && vm.phase != TurnPhase.setup) {
@@ -581,8 +703,8 @@ class MultiplayerService extends ChangeNotifier {
         });
 
       case 'match_started':
-        final rawMap =
-            (msg['peerToPlayerId'] as Map<String, dynamic>? ?? <String, dynamic>{});
+        final rawMap = (msg['peerToPlayerId'] as Map<String, dynamic>? ??
+            <String, dynamic>{});
         final myPid = rawMap[peerId] as String?;
         if (myPid == null) return;
         final snapshot = msg['snapshot'] as Map<String, dynamic>?;
@@ -599,11 +721,30 @@ class MultiplayerService extends ChangeNotifier {
         _safeNotify();
 
       case 'game_snapshot':
-        if (_status != MultiplayerStatus.inMatch) return;
         final snapshot = msg['snapshot'] as Map<String, dynamic>?;
-        if (snapshot != null) {
-          _attachedViewModel?.applyMultiplayerSnapshot(snapshot);
+        if (snapshot == null) return;
+        if (_status != MultiplayerStatus.inMatch) {
+          // In case match_started was missed during brief mobile tab switch,
+          // recover directly from game_snapshot's peerToPlayerId map!
+          final rawMap = (msg['peerToPlayerId'] as Map<String, dynamic>? ??
+              <String, dynamic>{});
+          final myPid = rawMap[peerId] as String?;
+          if (myPid != null) {
+            _status = MultiplayerStatus.inMatch;
+            if (_joinCompleter != null && !_joinCompleter!.isCompleted) {
+              _joinCompleter!.complete(true);
+            }
+            _attachedViewModel?.configureMultiplayerClient(
+              roomCode: _roomCode ?? '',
+              localPlayerId: myPid,
+              onSendRemoteAction: _sendRemoteActionToHost,
+              initialSnapshot: snapshot,
+            );
+            _safeNotify();
+          }
+          return;
         }
+        _attachedViewModel?.applyMultiplayerSnapshot(snapshot);
     }
   }
 
@@ -649,18 +790,22 @@ class MultiplayerService extends ChangeNotifier {
 
   void _broadcastLobbyState() {
     if (!_isHost || _status != MultiplayerStatus.inLobby) return;
-    _transport?.send(<String, dynamic>{
-      'type': 'lobby_state',
-      'senderPeerId': peerId,
-      'maxPlayers': _maxPlayers,
-      'slots': _slots.map((s) => s.toJson()).toList(),
-    });
+    _transport?.send(
+      <String, dynamic>{
+        'type': 'lobby_state',
+        'senderPeerId': peerId,
+        'maxPlayers': _maxPlayers,
+        'slots': _slots.map((s) => s.toJson()).toList(),
+      },
+      retain: true,
+    );
   }
 
   void _startLobbyHeartbeat() {
     _lobbyHeartbeatTimer?.cancel();
-    _lobbyHeartbeatTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+    _lobbyHeartbeatTimer = Timer.periodic(const Duration(seconds: 4), (_) {
       if (_isHost && _status == MultiplayerStatus.inLobby) {
+        _transport?.ensureConnected();
         _broadcastLobbyState();
       }
     });
@@ -674,10 +819,13 @@ class MultiplayerService extends ChangeNotifier {
       if (_isHost &&
           (_status == MultiplayerStatus.inLobby ||
               _status == MultiplayerStatus.inMatch)) {
-        _transport!.send(<String, dynamic>{
-          'type': 'host_closed',
-          'senderPeerId': peerId,
-        });
+        _transport!.send(
+          <String, dynamic>{
+            'type': 'host_closed',
+            'senderPeerId': peerId,
+          },
+          clearRetained: true,
+        );
       } else if (!_isHost &&
           (_status == MultiplayerStatus.inLobby ||
               _status == MultiplayerStatus.inMatch)) {
@@ -696,6 +844,8 @@ class MultiplayerService extends ChangeNotifier {
     _slots = <LobbySlot>[];
     _peerToPlayerId.clear();
     _errorMessage = null;
+    _sawRecentHostRoomActivity = false;
+    _lastRelayCount = 0;
 
     if (!silent) {
       _safeNotify();
@@ -703,8 +853,14 @@ class MultiplayerService extends ChangeNotifier {
   }
 
   Future<void> _cleanupTransport() async {
-    await _transportSub?.cancel();
+    final sub1 = _transportSub;
     _transportSub = null;
+    sub1?.cancel().then((_) {}, onError: (_) {});
+
+    final sub2 = _relayCountSub;
+    _relayCountSub = null;
+    sub2?.cancel().then((_) {}, onError: (_) {});
+
     final t = _transport;
     _transport = null;
     if (t != null) {
@@ -722,8 +878,15 @@ class MultiplayerService extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    if (_lifecycleObserverAttached) {
+      try {
+        WidgetsBinding.instance.removeObserver(this);
+      } catch (_) {}
+      _lifecycleObserverAttached = false;
+    }
     _lobbyHeartbeatTimer?.cancel();
-    _transportSub?.cancel();
+    _transportSub?.cancel().then((_) {}, onError: (_) {});
+    _relayCountSub?.cancel().then((_) {}, onError: (_) {});
     _transport?.dispose();
     super.dispose();
   }
