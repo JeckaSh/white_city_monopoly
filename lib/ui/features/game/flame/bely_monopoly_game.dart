@@ -33,7 +33,7 @@ class BelyMonopolyGame extends FlameGame
   Vector2 _cameraTarget = Vector2.all(BoardLayoutGeometry.boardSize / 2);
 
   @override
-  Color backgroundColor() => const Color(0xFF0F1C18);
+  Color backgroundColor() => const Color(0xFF0B1320);
 
   @override
   Future<void> onLoad() async {

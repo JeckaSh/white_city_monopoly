@@ -14,14 +14,14 @@ enum TileType {
 }
 
 enum DistrictGroup {
-  brown(Color(0xFF795548), 'Заречье и окраины'),
-  lightBlue(Color(0xFF29B6F6), 'Памятные улицы'),
-  pink(Color(0xFFEC407A), 'Уездное просвещение'),
-  orange(Color(0xFFFF9800), 'Городской досуг'),
-  red(Color(0xFFE53935), 'Исторический центр'),
-  yellow(Color(0xFFFBC02D), 'Духовное наследие'),
-  green(Color(0xFF2E7D32), 'Рубежи славы'),
-  darkBlue(Color(0xFF1565C0), 'Бельская твердыня');
+  brown(Color(0xFF8D6E63), 'Эко-зона и пригород'),
+  lightBlue(Color(0xFF0EA5E9), 'Жилые кварталы'),
+  pink(Color(0xFFEC4899), 'Образование и ритейл'),
+  orange(Color(0xFFF97316), 'Культура и досуг'),
+  red(Color(0xFFEF4444), 'Деловой центр'),
+  yellow(Color(0xFFEAB308), 'Знаковые места'),
+  green(Color(0xFF10B981), 'Мемориальный маршрут'),
+  darkBlue(Color(0xFF2563EB), 'Туристический кластер');
 
   const DistrictGroup(this.color, this.title);
 
@@ -52,7 +52,7 @@ class BoardTile {
   final int price;
   final int houseCost;
 
-  /// For streets: [base, 1 house, 2 houses, 3 houses, 4 houses, hotel (5)].
+  /// For streets: [base, 1 branch, 2 branches, 3 branches, 4 branches, business center (5)].
   final List<int> rents;
   final int taxAmount;
 
@@ -86,7 +86,7 @@ class PropertyState {
   final int tileIndex;
   final String? ownerId;
 
-  /// 0 = no buildings, 1..4 = усадьбы, 5 = гостиный двор (hotel).
+  /// 0 = no buildings, 1..4 = филиалы, 5 = бизнес-центр.
   final int level;
   final bool isMortgaged;
 

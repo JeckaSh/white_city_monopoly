@@ -32,10 +32,10 @@ class MultiplayerService extends ChangeNotifier with WidgetsBindingObserver {
   ];
 
   static const List<String> _botNames = <String>[
-    'Купец Богомолов',
-    'Воевода Бельский',
-    'Мастер с Обши',
-    'Староста Вала',
+    'Девелопер Бельский',
+    'Логист с Обши',
+    'Фермер Тверской',
+    'Инвестор Центра',
   ];
 
   final RoomTransportFactory _transportFactory;
@@ -207,7 +207,7 @@ class MultiplayerService extends ChangeNotifier with WidgetsBindingObserver {
           isBot: false,
           isHost: true,
           colorValue: _palette[0],
-          token: TokenKind.fortress,
+          token: TokenKind.car,
         ),
       ];
 
@@ -350,7 +350,7 @@ class MultiplayerService extends ChangeNotifier with WidgetsBindingObserver {
     final usedNames = _slots.map((s) => s.name).toSet();
     final botName = _botNames.firstWhere(
       (n) => !usedNames.contains(n),
-      orElse: () => 'ИИ-купец ${_slots.length}',
+      orElse: () => 'ИИ-игрок ${_slots.length}',
     );
     final token = _pickAvailableToken();
     final color = _pickAvailableColor();

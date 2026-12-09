@@ -51,7 +51,7 @@ class TileDetailsContent extends StatelessWidget {
     final canMortgage = isHumanTurn && viewModel.canMortgage(tileIndex);
     final canUnmortgage = isHumanTurn && viewModel.canUnmortgage(tileIndex);
 
-    final headerColor = tile.group?.color ?? const Color(0xFF284D40);
+    final headerColor = tile.group?.color ?? const Color(0xFF1E3A5F);
 
     final body = Column(
       mainAxisSize: MainAxisSize.min,
@@ -122,7 +122,7 @@ class TileDetailsContent extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const Icon(Icons.auto_stories_rounded,
+              const Icon(Icons.location_on_rounded,
                   color: AppTheme.goldLight, size: 20),
               const SizedBox(width: 10),
               Expanded(
@@ -152,11 +152,11 @@ class TileDetailsContent extends StatelessWidget {
                 if (canBuild)
                   FilledButton.icon(
                     onPressed: () => viewModel.buildStructure(tileIndex),
-                    icon: const Icon(Icons.add_home_work_rounded, size: 18),
+                    icon: const Icon(Icons.domain_add_rounded, size: 18),
                     label: Text(
                       state.level == 4
-                          ? 'Гостиный двор (-${tile.houseCost} ₽)'
-                          : 'Усадьба (-${tile.houseCost} ₽)',
+                          ? 'Бизнес-центр (-${tile.houseCost} ₽)'
+                          : 'Филиал (-${tile.houseCost} ₽)',
                     ),
                   ),
                 if (canSell)
@@ -212,13 +212,13 @@ class TileDetailsContent extends StatelessWidget {
     PropertyState state,
   ) {
     final statusText = ownerName == null
-        ? 'Свободно (в городской казне)'
+        ? 'Свободно (доступно к покупке)'
         : state.isMortgaged
             ? 'Владелец: $ownerName (В ЗАЛОГЕ)'
             : state.level == 5
-                ? 'Владелец: $ownerName • Гостиный двор'
+                ? 'Владелец: $ownerName • Бизнес-центр'
                 : state.level > 0
-                    ? 'Владелец: $ownerName • Усадеб: ${state.level}'
+                    ? 'Владелец: $ownerName • Филиалов: ${state.level}'
                     : 'Владелец: $ownerName';
 
     return Row(
@@ -244,12 +244,12 @@ class TileDetailsContent extends StatelessWidget {
   Widget _buildRentSchedule(BoardTile tile, PropertyState state) {
     if (tile.type == TileType.street) {
       final labels = <String>[
-        'Базовая рента (монополия ×2)',
-        'С 1 усадьбой',
-        'С 2 усадьбами',
-        'С 3 усадьбами',
-        'С 4 усадьбами',
-        'Гостиный двор ★',
+        'Базовая аренда (монополия ×2)',
+        'С 1 филиалом',
+        'С 2 филиалами',
+        'С 3 филиалами',
+        'С 4 филиалами',
+        'Бизнес-центр ★',
       ];
       return Container(
         padding: const EdgeInsets.all(10),
@@ -297,7 +297,7 @@ class TileDetailsContent extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
                 const Text(
-                  'Постройка усадьбы',
+                  'Открытие филиала',
                   style: TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
                 ),
                 Text(
@@ -322,7 +322,7 @@ class TileDetailsContent extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
         ),
         child: const Text(
-          'Рента за транспортные узлы Белого: 1 узел — 25 ₽ • 2 узла — 50 ₽ • 3 узла — 100 ₽ • все 4 узла — 200 ₽.',
+          'Тариф за транспортные узлы Белого: 1 узел — 25 ₽ • 2 узла — 50 ₽ • 3 узла — 100 ₽ • все 4 узла — 200 ₽.',
           style: TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
         ),
       );
@@ -335,7 +335,7 @@ class TileDetailsContent extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       child: const Text(
-        'Рента предприятия: 4× от суммы кубиков (если 1 предприятие) или 10× от суммы кубиков (если оба предприятия у одного владельца).',
+        'Тариф сервисной сети: 4× от суммы кубиков (если 1 сеть) или 10× от суммы кубиков (если обе сети у одного владельца).',
         style: TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
       ),
     );

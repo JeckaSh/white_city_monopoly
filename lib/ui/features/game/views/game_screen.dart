@@ -252,7 +252,7 @@ class _GameScreenState extends State<GameScreen> {
       padding: const EdgeInsets.fromLTRB(12, 4, 6, 2),
       child: Row(
         children: <Widget>[
-          const Icon(Icons.castle_rounded, color: AppTheme.gold, size: 21),
+          const Icon(Icons.location_city_rounded, color: AppTheme.gold, size: 21),
           const SizedBox(width: 7),
           Expanded(
             child: Text(
@@ -269,7 +269,7 @@ class _GameScreenState extends State<GameScreen> {
             ),
           ),
           IconButton(
-            tooltip: 'Летопись событий',
+            tooltip: 'Журнал событий',
             visualDensity: VisualDensity.compact,
             icon: const Icon(
               Icons.receipt_long_rounded,
@@ -459,7 +459,7 @@ class _GameScreenState extends State<GameScreen> {
       padding: const EdgeInsets.fromLTRB(16, 12, 10, 8),
       child: Row(
         children: <Widget>[
-          const Icon(Icons.castle_rounded, color: AppTheme.gold, size: 24),
+          const Icon(Icons.location_city_rounded, color: AppTheme.gold, size: 24),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -486,7 +486,7 @@ class _GameScreenState extends State<GameScreen> {
             ),
           ),
           IconButton(
-            tooltip: 'Вся летопись событий',
+            tooltip: 'Весь журнал событий',
             icon: const Icon(
               Icons.receipt_long_rounded,
               color: AppTheme.goldLight,
@@ -588,7 +588,7 @@ class _GameScreenState extends State<GameScreen> {
                       Text(
                         player.isBankrupt
                             ? 'Банкрот'
-                            : '${player.cash} ₽${player.inJail ? " • Острог" : ""}',
+                            : '${player.cash} ₽${player.inJail ? " • Полиция" : ""}',
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w800,
@@ -650,8 +650,8 @@ class _GameScreenState extends State<GameScreen> {
                 ),
               ),
               subtitle: Text(
-                'Владений: ${widget.viewModel.ownedPropertiesOf(player.id).length}'
-                '${player.inJail ? " • На Гауптвахте" : ""}',
+                'Активов: ${widget.viewModel.ownedPropertiesOf(player.id).length}'
+                '${player.inJail ? " • В отделе полиции" : ""}',
                 style: const TextStyle(fontSize: 12),
               ),
               trailing: Text(
@@ -766,8 +766,8 @@ class _GameScreenState extends State<GameScreen> {
                           tile.isPurchasable
                               ? (owner == null
                                   ? 'Свободно • Цена ${tile.price} ₽'
-                                  : 'Владелец: ${owner.name} • Рента ${widget.viewModel.calculateRent(selectedIdx)} ₽')
-                              : 'Нажмите, чтобы открыть историческую справку',
+                                  : 'Владелец: ${owner.name} • Аренда ${widget.viewModel.calculateRent(selectedIdx)} ₽')
+                              : 'Нажмите, чтобы открыть карточку локации',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -848,7 +848,7 @@ class _GameScreenState extends State<GameScreen> {
                       Expanded(
                         child: OutlinedButton(
                           onPressed: vm.payJailFine,
-                          child: const Text('Залог 50 ₽'),
+                          child: const Text('Штраф 50 ₽'),
                         ),
                       ),
                     if (actor.cash >= 50 && actor.jailFreeCards > 0)
@@ -857,7 +857,7 @@ class _GameScreenState extends State<GameScreen> {
                       Expanded(
                         child: OutlinedButton(
                           onPressed: vm.useJailFreeCard,
-                          child: const Text('Исп. грамоту'),
+                          child: const Text('Помощь юриста'),
                         ),
                       ),
                   ],
@@ -940,7 +940,7 @@ class _GameScreenState extends State<GameScreen> {
           width: double.infinity,
           child: FilledButton(
             onPressed: vm.resolveActiveEventCard,
-            child: const Text('Принять известие'),
+            child: const Text('Принять'),
           ),
         );
 
@@ -950,7 +950,7 @@ class _GameScreenState extends State<GameScreen> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Text(
-              'Задолженность: ${-actor.cash} ₽. Продайте постройки или заложите объекты.',
+              'Задолженность: ${-actor.cash} ₽. Продайте филиалы или заложите активы.',
               style: const TextStyle(
                 color: Colors.redAccent,
                 fontSize: 12.5,
@@ -996,8 +996,8 @@ class _GameScreenState extends State<GameScreen> {
                 viewModel: vm,
                 player: actor,
               ),
-              icon: const Icon(Icons.home_work_outlined, size: 18),
-              label: const Text('Строить'),
+              icon: const Icon(Icons.apartment_rounded, size: 18),
+              label: const Text('Филиалы'),
             ),
           ],
         );
@@ -1011,7 +1011,7 @@ class _GameScreenState extends State<GameScreen> {
   Widget _buildEventCardOverlay(EventCard card) {
     final isChance = card.deck == DeckType.chance;
     final accent =
-        isChance ? const Color(0xFFC75B2A) : const Color(0xFF1D6F58);
+        isChance ? const Color(0xFF0284C7) : const Color(0xFF0D9488);
 
     return Container(
       color: Colors.black54,
@@ -1022,7 +1022,7 @@ class _GameScreenState extends State<GameScreen> {
         child: Container(
           padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
-            color: const Color(0xFFFAF5E8),
+            color: const Color(0xFFF8FAFC),
             borderRadius: BorderRadius.circular(22),
             border: Border.all(color: accent, width: 3),
             boxShadow: const <BoxShadow>[
@@ -1050,7 +1050,7 @@ class _GameScreenState extends State<GameScreen> {
                 card.title,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  color: Color(0xFF172822),
+                  color: Color(0xFF0F172A),
                   fontSize: 20,
                   fontWeight: FontWeight.w900,
                 ),
@@ -1060,7 +1060,7 @@ class _GameScreenState extends State<GameScreen> {
                 card.description,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  color: Color(0xFF3E4A44),
+                  color: Color(0xFF334155),
                   fontSize: 14.5,
                   height: 1.38,
                 ),
@@ -1111,7 +1111,7 @@ class _GameScreenState extends State<GameScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Почётный меценат г. Белый:\n${winner?.name ?? ""}',
+                  'Лидер бизнеса г. Белый:\n${winner?.name ?? ""}',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 21,
@@ -1185,7 +1185,7 @@ class _GameScreenState extends State<GameScreen> {
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text(
-                    'Летопись событий',
+                    'Журнал событий',
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 14,
@@ -1226,7 +1226,7 @@ class _GameScreenState extends State<GameScreen> {
         backgroundColor: AppTheme.surfaceCard,
         title: const Text('Подвести итоги партии?'),
         content: const Text(
-          'Победителем будет объявлен участник с наибольшим совокупным капиталом (наличные + стоимость всех владений и усадеб в городе Белый).',
+          'Победителем будет объявлен участник с наибольшим совокупным капиталом (наличные + стоимость всех объектов и филиалов в городе Белый).',
         ),
         actions: <Widget>[
           TextButton(

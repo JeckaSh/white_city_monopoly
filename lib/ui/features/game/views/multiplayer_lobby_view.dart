@@ -82,7 +82,7 @@ class _MultiplayerLobbyViewState extends State<MultiplayerLobbyView> {
               gradient: RadialGradient(
                 center: Alignment(0, -0.5),
                 radius: 1.25,
-                colors: <Color>[Color(0xFF1E3C32), AppTheme.bgDark],
+                colors: <Color>[Color(0xFF172A46), AppTheme.bgDark],
               ),
             ),
             child: SafeArea(
@@ -412,7 +412,7 @@ class _MultiplayerLobbyViewState extends State<MultiplayerLobbyView> {
       children: <Widget>[
         // 6-digit code banner
         Card(
-          color: const Color(0xFF1F3F33),
+          color: const Color(0xFF162C4A),
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(
@@ -620,7 +620,7 @@ class _MultiplayerLobbyViewState extends State<MultiplayerLobbyView> {
   Widget _buildSlotRow(MultiplayerService mp, LobbySlot slot) {
     final isMe = slot.peerId != null && slot.peerId == mp.peerId;
     final roleLabel = slot.isBot
-        ? 'ИИ-купец'
+        ? 'ИИ-соперник'
         : slot.isHost
             ? (isMe ? 'Создатель (это вы)' : 'Создатель комнаты')
             : (isMe ? 'Это вы (онлайн)' : 'Игрок онлайн');

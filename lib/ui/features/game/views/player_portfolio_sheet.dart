@@ -83,13 +83,13 @@ void showPlayerPortfolioSheet(
                         ),
                         if (refreshed.jailFreeCards > 0)
                           Chip(
-                            label: Text('Грамот: ${refreshed.jailFreeCards}'),
+                            label: Text('Юристов: ${refreshed.jailFreeCards}'),
                           ),
                       ],
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'Владения в городе Белый (${owned.length})',
+                      'Активы в городе Белый (${owned.length})',
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 15,
@@ -164,7 +164,7 @@ void showPlayerPortfolioSheet(
                             Navigator.of(ctx).pop();
                             showChronicleSheet(context, viewModel: viewModel);
                           },
-                          child: const Text('Вся летопись'),
+                          child: const Text('Весь журнал'),
                         ),
                       ],
                     ),
@@ -211,7 +211,7 @@ String _propertySubtitle(GameViewModel vm, int tileIndex) {
   final state = vm.propertyStateOf(tileIndex);
   if (state.isMortgaged) return 'В залоге';
   final rent = vm.calculateRent(tileIndex);
-  if (state.level == 5) return 'Гостиный двор ★ • Рента $rent ₽';
-  if (state.level > 0) return 'Усадеб: ${state.level} • Рента $rent ₽';
-  return 'Рента: $rent ₽';
+  if (state.level == 5) return 'Бизнес-центр ★ • Аренда $rent ₽';
+  if (state.level > 0) return 'Филиалов: ${state.level} • Аренда $rent ₽';
+  return 'Аренда: $rent ₽';
 }

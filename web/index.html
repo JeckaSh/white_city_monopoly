@@ -6,8 +6,8 @@
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="description" content="Монополия города Белый (Тверская область) — настольная игра на Flutter и Flame с установкой на смартфон (PWA).">
-  <meta name="theme-color" content="#0F1C18">
+  <meta name="description" content="Монополия современного города Белый (Тверская область) — настольная бизнес-стратегия на Flutter и Flame с установкой на смартфон (PWA).">
+  <meta name="theme-color" content="#0B1320">
   <meta name="format-detection" content="telephone=no">
 
   <!-- Mobile / iOS PWA meta tags -->
@@ -31,7 +31,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background-color: #0F1C18;
+      background-color: #0B1320;
       overscroll-behavior: none;
       touch-action: manipulation;
       -webkit-user-select: none;
@@ -47,8 +47,8 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      background: radial-gradient(circle at 50% 38%, #1C352D 0%, #0F1C18 75%);
-      color: #F6F1E3;
+      background: radial-gradient(circle at 50% 38%, #172A46 0%, #0B1320 75%);
+      color: #F1F5F9;
       z-index: 9999;
       transition: opacity 0.35s ease, visibility 0.35s ease;
       padding: env(safe-area-inset-top) 24px env(safe-area-inset-bottom);
@@ -64,50 +64,39 @@
     .splash-crest {
       width: 84px;
       height: 84px;
-      border-radius: 22px;
-      background: linear-gradient(145deg, #F8F5EC, #DFD5BF);
-      border: 3px solid #D4AF37;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+      border-radius: 24px;
+      background: linear-gradient(145deg, #162A45, #0F1C2E);
+      border: 3px solid #38BDF8;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
       display: flex;
-      align-items: center;
+      align-items: flex-end;
       justify-content: center;
+      gap: 5px;
+      padding-bottom: 18px;
+      box-sizing: border-box;
       margin-bottom: 20px;
       position: relative;
     }
 
-    .splash-tower {
-      width: 36px;
-      height: 44px;
-      background: #1B3B32;
-      border-radius: 4px 4px 2px 2px;
-      position: relative;
-    }
-
-    .splash-tower::before {
-      content: "";
-      position: absolute;
-      top: -8px;
-      left: 0;
-      right: 0;
-      height: 8px;
-      background: repeating-linear-gradient(
-        90deg,
-        #1B3B32 0px,
-        #1B3B32 8px,
-        transparent 8px,
-        transparent 14px
-      );
-    }
-
-    .splash-tower::after {
-      content: "";
-      position: absolute;
-      bottom: 0;
-      left: 12px;
+    .splash-bldg-left {
       width: 12px;
-      height: 16px;
-      background: #D4AF37;
-      border-radius: 6px 6px 0 0;
+      height: 26px;
+      background: #38BDF8;
+      border-radius: 3px 3px 1px 1px;
+    }
+
+    .splash-bldg-center {
+      width: 16px;
+      height: 38px;
+      background: #F8FAFC;
+      border-radius: 3px 3px 1px 1px;
+    }
+
+    .splash-bldg-right {
+      width: 12px;
+      height: 29px;
+      background: #2DD4BF;
+      border-radius: 3px 3px 1px 1px;
     }
 
     .splash-title {
@@ -115,12 +104,12 @@
       font-weight: 800;
       letter-spacing: 2px;
       margin: 0 0 6px;
-      color: #FBF8F1;
+      color: #F8FAFC;
     }
 
     .splash-subtitle {
       font-size: 13px;
-      color: #C5B89B;
+      color: #94A3B8;
       letter-spacing: 0.6px;
       margin: 0 0 24px;
     }
@@ -128,8 +117,8 @@
     .splash-spinner {
       width: 32px;
       height: 32px;
-      border: 3px solid rgba(212, 175, 55, 0.25);
-      border-top-color: #D4AF37;
+      border: 3px solid rgba(56, 189, 248, 0.25);
+      border-top-color: #38BDF8;
       border-radius: 50%;
       animation: spin 0.85s linear infinite;
     }
@@ -218,10 +207,12 @@
 <body>
   <div id="pwa-splash" aria-label="Загрузка игры">
     <div class="splash-crest">
-      <div class="splash-tower"></div>
+      <div class="splash-bldg-left"></div>
+      <div class="splash-bldg-center"></div>
+      <div class="splash-bldg-right"></div>
     </div>
     <h1 class="splash-title">БЕЛЫЙ • МОНОПОЛИЯ</h1>
-    <p class="splash-subtitle">Тверская область • Основан в 1359 году</p>
+    <p class="splash-subtitle">Тверская область • Современный город</p>
     <div class="splash-spinner"></div>
   </div>
   <script src="flutter_bootstrap.js" async></script>

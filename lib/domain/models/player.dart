@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 enum TokenKind {
-  fortress('Башня', Icons.castle_rounded),
-  boat('Ладья', Icons.sailing_rounded),
-  chest('Ларец', Icons.inventory_2_rounded),
-  pine('Кедр', Icons.park_rounded);
+  car('Авто', Icons.directions_car_filled_rounded),
+  business('Бизнес', Icons.business_center_rounded),
+  boat('Катер', Icons.directions_boat_filled_rounded),
+  gadget('Смартфон', Icons.smartphone_rounded);
 
   const TokenKind(this.label, this.icon);
 

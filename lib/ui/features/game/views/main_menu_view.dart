@@ -31,7 +31,7 @@ class MainMenuView extends StatelessWidget {
           gradient: RadialGradient(
             center: Alignment(0, -0.45),
             radius: 1.25,
-            colors: <Color>[Color(0xFF1E3C32), AppTheme.bgDark],
+            colors: <Color>[Color(0xFF172A46), AppTheme.bgDark],
           ),
         ),
         child: SafeArea(
@@ -60,7 +60,7 @@ class MainMenuView extends StatelessWidget {
                               color: AppTheme.surfaceElevated,
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
-                                color: const Color(0x44D4AF37),
+                                color: const Color(0x4438BDF8),
                               ),
                             ),
                             child: Row(
@@ -129,7 +129,7 @@ class MainMenuView extends StatelessWidget {
                                         width: 8,
                                         height: 8,
                                         decoration: const BoxDecoration(
-                                          color: Color(0xFF1B5E20),
+                                          color: Color(0xFF06131F),
                                           shape: BoxShape.circle,
                                         ),
                                       ),
@@ -189,9 +189,13 @@ class MainMenuView extends StatelessWidget {
           width: 82,
           height: 82,
           decoration: BoxDecoration(
-            color: AppTheme.ivory,
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[Color(0xFF162A45), Color(0xFF0F1C2E)],
+            ),
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppTheme.gold, width: 3.5),
+            border: Border.all(color: AppTheme.gold, width: 3),
             boxShadow: const <BoxShadow>[
               BoxShadow(
                 color: Colors.black45,
@@ -201,9 +205,9 @@ class MainMenuView extends StatelessWidget {
             ],
           ),
           child: const Icon(
-            Icons.castle_rounded,
-            size: 48,
-            color: Color(0xFF1A362D),
+            Icons.location_city_rounded,
+            size: 46,
+            color: AppTheme.goldLight,
           ),
         ),
         const SizedBox(height: 14),
@@ -219,7 +223,7 @@ class MainMenuView extends StatelessWidget {
         ),
         const SizedBox(height: 5),
         const Text(
-          'Тверская область • Основан в 1359 году',
+          'Тверская область • Современная экономика города',
           textAlign: TextAlign.center,
           style: TextStyle(
             color: AppTheme.mutedText,

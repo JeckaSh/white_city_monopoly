@@ -1,6 +1,6 @@
 enum DeckType {
-  chance('Бельский вестник'),
-  chest('Купеческая казна');
+  chance('Газета «Бельская правда»'),
+  chest('Администрация города');
 
   const DeckType(this.title);
 

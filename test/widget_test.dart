@@ -28,14 +28,17 @@ void main() {
       expect(tiles[30].type, equals(TileType.goToJail));
 
       final names = tiles.map((t) => t.name).join(' | ');
-      expect(names, contains('Бельская крепость'));
+      expect(names, contains('Парк «Бельская крепость»'));
       expect(names, contains('Соборная гора (Городской вал)'));
       expect(names, contains('Мост Патона через Обшу'));
+      expect(names, contains('Автостанция «Белый»'));
       expect(names, contains('Краеведческий музей'));
       expect(names, contains('Храм Петра и Павла'));
       expect(names, contains('Памятник Николаю Японскому'));
       expect(names, contains('Танк-памятник Т-34'));
       expect(names, contains('Мемориал Сибирякам (Плоское)'));
+      expect(names, contains('Газета «Бельская правда»'));
+      expect(names, contains('Администрация города'));
     });
 
     test('hitTestTile maps all 40 tile centers accurately', () {
@@ -56,13 +59,13 @@ void main() {
       );
       await vm.startNewGame(const <PlayerConfig>[
         PlayerConfig(
-          name: 'Купец Иван',
+          name: 'Инвестор Иван',
           isBot: false,
           colorValue: 0xFFE53935,
-          token: TokenKind.fortress,
+          token: TokenKind.car,
         ),
         PlayerConfig(
-          name: 'Купец Пётр',
+          name: 'Девелопер Пётр',
           isBot: false,
           colorValue: 0xFF1E88E5,
           token: TokenKind.boat,
@@ -113,7 +116,7 @@ void main() {
       );
     });
 
-    test('three consecutive doubles sends player to Guardhouse (tile 10)',
+    test('three consecutive doubles sends player to Police Department (tile 10)',
         () async {
       final vm2 = GameViewModel(random: Random(7), enableAnimations: false);
       await vm2.startNewGame(const <PlayerConfig>[
@@ -121,7 +124,7 @@ void main() {
           name: 'А',
           isBot: false,
           colorValue: 0xFFE53935,
-          token: TokenKind.fortress,
+          token: TokenKind.car,
         ),
         PlayerConfig(
           name: 'Б',
@@ -183,7 +186,7 @@ void main() {
       });
 
       // 1. Host creates room -> 6-digit code
-      final code = await hostMp.createRoom(hostNickname: 'Хозяин Вала');
+      final code = await hostMp.createRoom(hostNickname: 'Девелопер Белого');
       expect(code, isNotNull);
       expect(RegExp(r'^\d{6}$').hasMatch(code!), isTrue);
       expect(hostMp.status, equals(MultiplayerStatus.inLobby));
@@ -208,7 +211,7 @@ void main() {
       // 4. Room is now full (3/3): 4th player is rejected
       final extraJoined = await extraMp.joinRoom(
         code: code,
-        nickname: 'Лишний Купец',
+        nickname: 'Лишний Инвестор',
       );
       expect(extraJoined, isFalse);
       expect(extraMp.errorMessage, contains('заполнена'));
@@ -298,13 +301,13 @@ void main() {
     await tester.tap(find.text('Настройки'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), 'Бельский Зодчий');
+    await tester.enterText(find.byType(TextField), 'Бельский Инвестор');
     await tester.tap(find.text('Сохранить никнейм'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Вернуться в главное меню'));
     await tester.pumpAndSettle();
-    expect(find.text('Игрок: Бельский Зодчий'), findsOneWidget);
+    expect(find.text('Игрок: Бельский Инвестор'), findsOneWidget);
 
     // 3. Open Multiplayer, create room with 6-digit code, add bot, start game!
     await tester.tap(find.text('Сетевая игра'));
@@ -341,6 +344,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.textContaining('БЕЛЫЙ • #${mp.roomCode}'), findsOneWidget);
-    expect(find.text('Бросить кубики (Бельский Зодчий)'), findsOneWidget);
+    expect(find.text('Бросить кубики (Бельский Инвестор)'), findsOneWidget);
   });
 }

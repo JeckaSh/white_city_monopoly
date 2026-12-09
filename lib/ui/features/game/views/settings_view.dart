@@ -60,7 +60,7 @@ class _SettingsViewState extends State<SettingsView> {
           gradient: RadialGradient(
             center: Alignment(0, -0.5),
             radius: 1.25,
-            colors: <Color>[Color(0xFF1E3C32), AppTheme.bgDark],
+            colors: <Color>[Color(0xFF172A46), AppTheme.bgDark],
           ),
         ),
         child: SafeArea(
@@ -117,7 +117,7 @@ class _SettingsViewState extends State<SettingsView> {
                           ),
                           const SizedBox(height: 8),
                           const Text(
-                            'Укажите свой никнейм — он будет отображаться на игровом поле, в списке участников и в летописи событий.',
+                            'Укажите свой никнейм — он будет отображаться на игровом поле, в списке участников и в журнале событий.',
                             style: TextStyle(
                               color: AppTheme.mutedText,
                               fontSize: 13,
@@ -141,7 +141,7 @@ class _SettingsViewState extends State<SettingsView> {
                             ),
                             decoration: InputDecoration(
                               labelText: 'Ваш никнейм',
-                              hintText: 'Например, Купец Тверской',
+                              hintText: 'Например, Инвестор Бельский',
                               filled: true,
                               fillColor: AppTheme.surfaceElevated,
                               prefixIcon: const Icon(Icons.person_rounded),

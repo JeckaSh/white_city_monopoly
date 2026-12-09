@@ -35,19 +35,19 @@ class _SetupLobbyViewState extends State<SetupLobbyView> {
 
   static const List<String> _defaultBotNames = <String>[
     'Игрок',
-    'Купец Богомолов',
-    'Воевода Бельский',
-    'Мастер с Обши',
+    'Девелопер Бельский',
+    'Логист с Обши',
+    'Фермер Тверской',
   ];
 
   int _playerCount = 2;
   late final List<TextEditingController> _controllers;
   final List<bool> _isBot = <bool>[false, true, true, true];
   final List<TokenKind> _tokens = <TokenKind>[
-    TokenKind.fortress,
+    TokenKind.car,
+    TokenKind.business,
     TokenKind.boat,
-    TokenKind.chest,
-    TokenKind.pine,
+    TokenKind.gadget,
   ];
 
   @override
@@ -122,7 +122,7 @@ class _SetupLobbyViewState extends State<SetupLobbyView> {
           gradient: RadialGradient(
             center: Alignment(0, -0.5),
             radius: 1.25,
-            colors: <Color>[Color(0xFF1E3C32), AppTheme.bgDark],
+            colors: <Color>[Color(0xFF172A46), AppTheme.bgDark],
           ),
         ),
         child: SafeArea(
@@ -178,9 +178,13 @@ class _SetupLobbyViewState extends State<SetupLobbyView> {
           width: 72,
           height: 72,
           decoration: BoxDecoration(
-            color: AppTheme.ivory,
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[Color(0xFF162A45), Color(0xFF0F1C2E)],
+            ),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppTheme.gold, width: 3),
+            border: Border.all(color: AppTheme.gold, width: 2.8),
             boxShadow: const <BoxShadow>[
               BoxShadow(
                 color: Colors.black45,
@@ -190,9 +194,9 @@ class _SetupLobbyViewState extends State<SetupLobbyView> {
             ],
           ),
           child: const Icon(
-            Icons.castle_rounded,
-            size: 42,
-            color: Color(0xFF1A362D),
+            Icons.location_city_rounded,
+            size: 40,
+            color: AppTheme.goldLight,
           ),
         ),
         const SizedBox(height: 12),
@@ -208,7 +212,7 @@ class _SetupLobbyViewState extends State<SetupLobbyView> {
         ),
         const SizedBox(height: 4),
         const Text(
-          'Тверская область • Настольная игра по знаковым местам города',
+          'Тверская область • Городская бизнес-стратегия наших дней',
           textAlign: TextAlign.center,
           style: TextStyle(
             color: AppTheme.mutedText,
@@ -267,12 +271,12 @@ class _SetupLobbyViewState extends State<SetupLobbyView> {
 
   Widget _buildResumeCard() {
     return Card(
-      color: const Color(0xFF214235),
+      color: const Color(0xFF162C4A),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
           children: <Widget>[
-            const Icon(Icons.history_edu_rounded,
+            const Icon(Icons.restore_rounded,
                 color: AppTheme.goldLight, size: 30),
             const SizedBox(width: 12),
             const Expanded(
@@ -285,7 +289,7 @@ class _SetupLobbyViewState extends State<SetupLobbyView> {
                   ),
                   SizedBox(height: 2),
                   Text(
-                    'Вернитесь к своим усадьбам и маршрутам города Белый',
+                    'Вернитесь к своим активам, филиалам и сделкам в г. Белый',
                     style: TextStyle(color: AppTheme.mutedText, fontSize: 12.5),
                   ),
                 ],
@@ -465,7 +469,7 @@ class _SetupLobbyViewState extends State<SetupLobbyView> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Достопримечательности на поле',
+                    'Локации современного города на поле',
                     style:
                         TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
                   ),
@@ -474,11 +478,10 @@ class _SetupLobbyViewState extends State<SetupLobbyView> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Бельская крепость (1359) • Соборная гора (Городской вал) • '
-              'Река Обша и Мост Патона • Краеведческий музей • '
-              'Храм Петра и Павла • Памятник Николаю Японскому • '
-              'Танк Т-34 и Мемориал воинам-сибирякам (Плоское). '
-              'Нажимайте на любую клетку во время игры, чтобы прочитать историческую справку!',
+              'Площадь К. Маркса и ул. Ленина • Автостанция и Мост Патона • '
+              'Торговый центр, Центр культуры и городской парк у Обши • '
+              'Соборная гора, Краеведческий музей, Танк Т-34 и Мемориал в Плоском. '
+              'Нажимайте на любую клетку во время игры, чтобы открыть карточку локации и управлять филиалами!',
               style: TextStyle(
                 color: AppTheme.mutedText.withValues(alpha: 0.95),
                 fontSize: 12.5,

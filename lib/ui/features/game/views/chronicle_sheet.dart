@@ -6,9 +6,9 @@ import '../view_models/game_view_model.dart';
 
 enum _ChronicleFilter {
   all('Все'),
-  finance('Сделки и рента'),
-  moves('Ходы и острог'),
-  cards('Известия');
+  finance('Сделки и аренда'),
+  moves('Ходы и полиция'),
+  cards('События');
 
   const _ChronicleFilter(this.label);
   final String label;
@@ -102,14 +102,14 @@ class _ChronicleSheetBodyState extends State<_ChronicleSheetBody> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               const Text(
-                                'Летопись событий',
+                                'Журнал событий',
                                 style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w900,
                                 ),
                               ),
                               Text(
-                                'Подробный журнал ходов, ренты и сделок (${widget.viewModel.chronicle.length})',
+                                'Подробная лента ходов, аренды и сделок (${widget.viewModel.chronicle.length})',
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: AppTheme.mutedText,

@@ -47,18 +47,18 @@ class DicePairComponent extends PositionComponent {
       canvas.drawRRect(
         trayRRect.inflate(4 + 3 * glow),
         Paint()
-          ..color = const Color(0xFFD4AF37).withValues(alpha: 0.35 + 0.25 * glow),
+          ..color = const Color(0xFF38BDF8).withValues(alpha: 0.32 + 0.26 * glow),
       );
     }
 
     canvas.drawRRect(
       trayRRect,
-      Paint()..color = const Color(0xFF1A362D),
+      Paint()..color = const Color(0xFF0F172A),
     );
     canvas.drawRRect(
       trayRRect,
       Paint()
-        ..color = const Color(0xFFD4AF37)
+        ..color = const Color(0xFF38BDF8)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.5,
     );
@@ -90,8 +90,8 @@ class DicePairComponent extends PositionComponent {
         text: caption,
         style: TextStyle(
           color: canHumanTapRoll
-              ? const Color(0xFFFFE082)
-              : const Color(0xFFEAE2CE),
+              ? const Color(0xFF7DD3FC)
+              : const Color(0xFFE2E8F0),
           fontSize: 13,
           fontWeight: FontWeight.w800,
           letterSpacing: 1.1,
@@ -122,19 +122,19 @@ class DicePairComponent extends PositionComponent {
     );
     canvas.drawRRect(
       rrect,
-      Paint()..color = const Color(0xFFFDFBF7),
+      Paint()..color = const Color(0xFFFFFFFF),
     );
     canvas.drawRRect(
       rrect,
       Paint()
-        ..color = const Color(0xFFD7CCC8)
+        ..color = const Color(0xFFCBD5E1)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5,
     );
 
     final pipColor = value == 1 || value == 4
-        ? const Color(0xFFB71C1C)
-        : const Color(0xFF1A362D);
+        ? const Color(0xFFEF4444)
+        : const Color(0xFF0F172A);
     final pipPaint = Paint()..color = pipColor;
 
     const o = 15.5;

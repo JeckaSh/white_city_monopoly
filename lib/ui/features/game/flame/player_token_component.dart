@@ -3,7 +3,6 @@ import 'dart:math';
 import 'package:flame/components.dart';
 import 'package:flutter/material.dart';
 
-import '../../../../domain/models/player.dart';
 import '../view_models/game_view_model.dart';
 import 'board_layout_geometry.dart';
 
@@ -134,20 +133,15 @@ class PlayerTokenComponent extends PositionComponent {
         ..strokeWidth = isActive ? 3.5 : 2.5,
     );
 
-    final glyph = switch (player.token) {
-      TokenKind.fortress => '♜',
-      TokenKind.boat => '⛵',
-      TokenKind.chest => '◈',
-      TokenKind.pine => '♣',
-    };
-
+    final iconData = player.token.icon;
     final tp = TextPainter(
       text: TextSpan(
-        text: glyph,
-        style: const TextStyle(
+        text: String.fromCharCode(iconData.codePoint),
+        style: TextStyle(
           color: Colors.white,
-          fontSize: 18,
-          fontWeight: FontWeight.w900,
+          fontSize: 20,
+          fontFamily: iconData.fontFamily,
+          package: iconData.fontPackage,
         ),
       ),
       textDirection: TextDirection.ltr,

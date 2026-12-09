@@ -602,7 +602,7 @@ class GameViewModel extends ChangeNotifier {
       actor: asBot,
       category: ChronicleCategory.system,
       title: '${p.name} отключился — играет ИИ',
-      details: 'Управление владениями участника передано ИИ-купцу.',
+      details: 'Управление активами участника передано автопилоту ИИ.',
       balanceAfter: asBot.cash,
     );
     _safeNotify();
@@ -696,18 +696,18 @@ class GameViewModel extends ChangeNotifier {
     switch (tile.type) {
       case TileType.street:
         if (state.level >= 5) {
-          return 'Возведён Гостиный двор ★ — ставка ренты $rent ₽.';
+          return 'Открыт Бизнес-центр ★ — ставка аренды $rent ₽.';
         }
         if (state.level > 0) {
-          return 'Построено усадеб: ${state.level} — ставка ренты $rent ₽.';
+          return 'Открыто филиалов: ${state.level} — ставка аренды $rent ₽.';
         }
         final group = tile.group;
         if (group != null &&
             ownsFullDistrict(ownerId, group) &&
             districtHasNoMortgages(group)) {
-          return 'Владелец собрал весь квартал «${group.title}» — базовая рента удвоена (${tile.rents.first} ₽ × 2 = $rent ₽).';
+          return 'Владелец собрал весь квартал «${group.title}» — базовая аренда удвоена (${tile.rents.first} ₽ × 2 = $rent ₽).';
         }
-        return 'Базовая рента участка без построек ($rent ₽).';
+        return 'Базовая аренда объекта без филиалов ($rent ₽).';
 
       case TileType.transport:
         final ownedCount = tiles
@@ -731,7 +731,7 @@ class GameViewModel extends ChangeNotifier {
             .length;
         final mult = ownedCount >= 2 ? 10 : 4;
         final roll = diceRoll ?? diceTotal;
-        return 'У владельца $ownedCount из 2 предприятий — тариф $mult× от суммы кубиков ($roll × $mult = $rent ₽).';
+        return 'У владельца $ownedCount из 2 сервисных сетей — тариф $mult× от суммы кубиков ($roll × $mult = $rent ₽).';
 
       default:
         return '';
@@ -829,13 +829,13 @@ class GameViewModel extends ChangeNotifier {
     _properties[tileIndex] = state.copyWith(level: nextLevel);
 
     final newRent = calculateRent(tileIndex);
-    final label = nextLevel == 5 ? 'Гостиный двор ★' : 'усадьба №$nextLevel';
+    final label = nextLevel == 5 ? 'Бизнес-центр ★' : 'филиал №$nextLevel';
     _recordEvent(
       actor: updatedActor,
       category: ChronicleCategory.building,
-      title: 'Постройка: $label на «${tile.shortName}»',
+      title: 'Открытие: $label на «${tile.shortName}»',
       details:
-          'Квартал «${tile.group?.title ?? ""}». Теперь рента за посещение «${tile.name}» выросла до $newRent ₽.',
+          'Квартал «${tile.group?.title ?? ""}». Теперь аренда на «${tile.name}» выросла до $newRent ₽.',
       amountBadge: '-${tile.houseCost} ₽',
       isPositiveAmount: false,
       balanceAfter: updatedActor.cash,
@@ -868,9 +868,9 @@ class GameViewModel extends ChangeNotifier {
     _recordEvent(
       actor: updatedActor,
       category: ChronicleCategory.building,
-      title: 'Продажа постройки: «${tile.shortName}»',
+      title: 'Продажа филиала: «${tile.shortName}»',
       details:
-          'Возвращено 50% стоимости постройки (+$refund ₽). Текущая рента объекта: $newRent ₽.',
+          'Возвращено 50% стоимости объекта (+$refund ₽). Текущая аренда: $newRent ₽.',
       amountBadge: '+$refund ₽',
       isPositiveAmount: true,
       balanceAfter: updatedActor.cash,
@@ -904,7 +904,7 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.purchase,
       title: 'Передача в залог: «${tile.shortName}»',
       details:
-          'Получено ${tile.mortgageValue} ₽ от городской казны. Пока объект в залоге, рента с него не взимается (выкуп: ${tile.unmortgageCost} ₽).',
+          'Получен кредит ${tile.mortgageValue} ₽ под залог объекта. Пока объект в залоге, аренда не взимается (выкуп: ${tile.unmortgageCost} ₽).',
       amountBadge: '+${tile.mortgageValue} ₽',
       isPositiveAmount: true,
       balanceAfter: updatedActor.cash,
@@ -939,7 +939,7 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.purchase,
       title: 'Выкуп из залога: «${tile.shortName}»',
       details:
-          'Оплачен залог с комиссией 10% (${tile.unmortgageCost} ₽). Объект снова приносит ренту ($activeRent ₽).',
+          'Погашен залог с комиссией 10% (${tile.unmortgageCost} ₽). Объект снова приносит доход ($activeRent ₽).',
       amountBadge: '-${tile.unmortgageCost} ₽',
       isPositiveAmount: false,
       balanceAfter: updatedActor.cash,
@@ -974,9 +974,9 @@ class GameViewModel extends ChangeNotifier {
     _recordEvent(
       actor: updatedActor,
       category: ChronicleCategory.jail,
-      title: 'Выход с Гауптвахты под залог',
+      title: 'Оплата штрафа в отделе полиции',
       details:
-          'Оплачен судебный залог 50 ₽ перед броском кубиков. Теперь участник может свободно продолжать путь.',
+          'Внесён административный штраф 50 ₽ перед броском кубиков. Участник продолжает маршрут.',
       amountBadge: '-50 ₽',
       isPositiveAmount: false,
       balanceAfter: updatedActor.cash,
@@ -1011,9 +1011,9 @@ class GameViewModel extends ChangeNotifier {
     _recordEvent(
       actor: updatedActor,
       category: ChronicleCategory.jail,
-      title: 'Предъявлена охранная грамота',
+      title: 'Помощь корпоративного юриста',
       details:
-          'Использована грамота освобождения с Уездной гауптвахты (осталось грамот: ${updatedActor.jailFreeCards}).',
+          'Адвокат урегулировал вопрос в Отделе полиции (осталось карт юриста: ${updatedActor.jailFreeCards}).',
       balanceAfter: updatedActor.cash,
       tileIndex: 10,
     );
@@ -1072,9 +1072,9 @@ class GameViewModel extends ChangeNotifier {
         _recordEvent(
           actor: currentPlayer!,
           category: ChronicleCategory.jail,
-          title: '3 дубля подряд ($_die1:$_die2) — на Гауптвахту!',
+          title: '3 дубля подряд ($_die1:$_die2) — в отдел полиции!',
           details:
-              'Выпал третий дубль за один ход. По правилам превышения скорости обоз немедленно отправляется на Уездную гауптвахту.',
+              'Выпал третий дубль за один ход. За превышение скорости патруль ДПС отправляет вас в Отдел полиции.',
           balanceAfter: currentPlayer!.cash,
           tileIndex: 10,
         );
@@ -1117,7 +1117,7 @@ class GameViewModel extends ChangeNotifier {
         category: ChronicleCategory.jail,
         title: 'Освобождение по дублю $_die1:$_die2!',
         details:
-            'Выпал дубль ($_die1 + $_die2 = $diceTotal) — выход с Гауптвахты без штрафа и переход на «${dest.name}».',
+            'Выпал дубль ($_die1 + $_die2 = $diceTotal) — выход из Отдела полиции без штрафа и переход на «${dest.name}».',
         balanceAfter: freed.cash,
         tileIndex: dest.index,
       );
@@ -1137,9 +1137,9 @@ class GameViewModel extends ChangeNotifier {
       _recordEvent(
         actor: updated,
         category: ChronicleCategory.jail,
-        title: '3-й ход на Гауптвахте: залог и выход',
+        title: '3-й ход в полиции: оплата штрафа и выход',
         details:
-            'Дубль не выпал ($_die1:$_die2). По истечении 3 ходов удержан обязательный залог 50 ₽, переход на $diceTotal кл. → «${dest.name}».',
+            'Дубль не выпал ($_die1:$_die2). По истечении 3 ходов списан штраф 50 ₽, переход на $diceTotal кл. → «${dest.name}».',
         amountBadge: '-50 ₽',
         isPositiveAmount: false,
         balanceAfter: updated.cash,
@@ -1159,9 +1159,9 @@ class GameViewModel extends ChangeNotifier {
     _recordEvent(
       actor: updated,
       category: ChronicleCategory.jail,
-      title: 'Остаётся на Гауптвахте (ход $nextTurns из 3)',
+      title: 'Задержка в отделе полиции (ход $nextTurns из 3)',
       details:
-          'Выпало $_die1 и $_die2 (для бесплатного выхода нужен дубль). На следующем ходу можно снова бросать или внести залог 50 ₽.',
+          'Выпало $_die1 и $_die2 (для бесплатного выхода нужен дубль). На следующем ходу можно снова бросать или оплатить штраф 50 ₽.',
       balanceAfter: updated.cash,
       tileIndex: 10,
     );
@@ -1192,7 +1192,7 @@ class GameViewModel extends ChangeNotifier {
           category: ChronicleCategory.tax,
           title: 'Пройден «Въезд в Белый» (Старт)',
           details:
-              'Завершён полный круг вокруг города Белый — городская казна выплатила премию +200 ₽.',
+              'Завершён полный круг по городу Белый — начислен оборотный доход +200 ₽.',
           amountBadge: '+200 ₽',
           isPositiveAmount: true,
           balanceAfter: updated.cash,
@@ -1260,8 +1260,8 @@ class GameViewModel extends ChangeNotifier {
         _recordEvent(
           actor: actor,
           category: ChronicleCategory.move,
-          title: 'Остановка у Уездной гауптвахты',
-          details: 'Безопасная прогулка мимо острога без задержания и штрафов.',
+          title: 'Визит в Отдел полиции',
+          details: 'Обычная проверка документов без задержания и штрафов.',
           balanceAfter: actor.cash,
           tileIndex: 10,
         );
@@ -1271,8 +1271,8 @@ class GameViewModel extends ChangeNotifier {
         _recordEvent(
           actor: actor,
           category: ChronicleCategory.move,
-          title: 'Привал: «Сквер на Валу»',
-          details: 'Спокойный отдых на смотровой площадке над рекой Обшей.',
+          title: 'Отдых: «Лаунж-сквер у набережной»',
+          details: 'Бесплатная парковка и кофе с видом на излучину Обши.',
           balanceAfter: actor.cash,
           tileIndex: 20,
         );
@@ -1283,9 +1283,9 @@ class GameViewModel extends ChangeNotifier {
         _recordEvent(
           actor: currentPlayer!,
           category: ChronicleCategory.jail,
-          title: 'Караул! Отправка на Гауптвахту',
+          title: 'Патруль ДПС! Отправка в отдел полиции',
           details:
-              'Клетка №30 «Патруль»: фишка перемещена на Уездную гауптвахту без начисления 200 ₽ за круг.',
+              'Клетка №30 «Инспекция»: перемещение в Отдел полиции без начисления 200 ₽ за круг.',
           balanceAfter: currentPlayer!.cash,
           tileIndex: 10,
         );
@@ -1300,9 +1300,9 @@ class GameViewModel extends ChangeNotifier {
         _recordEvent(
           actor: actor,
           category: ChronicleCategory.tax,
-          title: 'Городской сбор: «${tile.name}»',
+          title: 'Налог: «${tile.name}»',
           details:
-              'Обязательный платёж ${tile.taxAmount} ₽ в казну города Белый.',
+              'Обязательный платёж ${tile.taxAmount} ₽ в бюджет города Белый.',
           amountBadge: '-${tile.taxAmount} ₽',
           isPositiveAmount: false,
           balanceAfter: afterCash,
@@ -1481,7 +1481,7 @@ class GameViewModel extends ChangeNotifier {
           category: ChronicleCategory.jail,
           title: '$deckLabel: «${card.title}»',
           details:
-              '${card.description} Фишка перемещена на Уездную гауптвахту.',
+              '${card.description} Перемещение в Отдел полиции.',
           balanceAfter: currentPlayer!.cash,
           tileIndex: 10,
         );
@@ -1500,7 +1500,7 @@ class GameViewModel extends ChangeNotifier {
           category: ChronicleCategory.card,
           title: '$deckLabel: «${card.title}»',
           details:
-              'Получена охранная грамота для бесплатного выхода с Гауптвахты (всего на руках: ${updated.jailFreeCards}).',
+              'Получена карта помощи юриста для бесплатного выхода из Отдела полиции (на руках: ${updated.jailFreeCards}).',
           balanceAfter: updated.cash,
           tileIndex: updated.position,
         );
@@ -1525,7 +1525,7 @@ class GameViewModel extends ChangeNotifier {
             category: ChronicleCategory.card,
             title: '$deckLabel: «${card.title}»',
             details:
-                'У игрока пока нет возведённых усадеб и гостиных дворов — расходы на ремонт составили 0 ₽.',
+                'У игрока пока нет открытых филиалов и бизнес-центров — расходы составили 0 ₽.',
             amountBadge: '0 ₽',
             isPositiveAmount: true,
             balanceAfter: actor.cash,
@@ -1539,7 +1539,7 @@ class GameViewModel extends ChangeNotifier {
             category: ChronicleCategory.card,
             title: '$deckLabel: «${card.title}»',
             details:
-                'Расчёт ремонта: усадеб $houses × ${card.amount} ₽, гостиных дворов $hotels × ${card.secondaryAmount} ₽ = $cost ₽.',
+                'Расчёт обслуживания: филиалов $houses × ${card.amount} ₽, бизнес-центров $hotels × ${card.secondaryAmount} ₽ = $cost ₽.',
             amountBadge: '-$cost ₽',
             isPositiveAmount: false,
             balanceAfter: afterCash,
@@ -1598,7 +1598,7 @@ class GameViewModel extends ChangeNotifier {
         ? 'Квартал «${tile.group!.title}».'
         : (tile.type == TileType.transport
             ? 'Транспортный узел города.'
-            : 'Городское предприятие.');
+            : 'Инфраструктурная сеть.');
     final completedMonopoly =
         tile.group != null && ownsFullDistrict(actor.id, tile.group!);
     final currentRent = calculateRent(tile.index);
@@ -1608,8 +1608,8 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.purchase,
       title: 'Покупка: «${tile.name}»',
       details: completedMonopoly
-          ? '$typeInfo Собран весь квартал! Базовая рента удвоена ($currentRent ₽), открыто строительство усадеб.'
-          : '$typeInfo Объект оформлен в собственность (текущая рента: $currentRent ₽).',
+          ? '$typeInfo Собран весь квартал! Базовая аренда удвоена ($currentRent ₽), открыто строительство филиалов.'
+          : '$typeInfo Актив оформлен в собственность (текущая аренда: $currentRent ₽).',
       amountBadge: '-${tile.price} ₽',
       isPositiveAmount: false,
       balanceAfter: updatedActor.cash,
@@ -1633,7 +1633,7 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.purchase,
       title: 'Пропуск покупки: «${tile.shortName}»',
       details:
-          'Участок стоимостью ${tile.price} ₽ оставлен свободным (в казне игрока остаётся ${actor.cash} ₽).',
+          'Объект стоимостью ${tile.price} ₽ оставлен свободным (на счёте игрока остаётся ${actor.cash} ₽).',
       balanceAfter: actor.cash,
       tileIndex: tile.index,
     );
@@ -1681,7 +1681,7 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.tax,
       title: 'Нехватка наличных: долг ${-actor.cash} ₽',
       details:
-          'Чтобы продолжить партию, продайте усадьбы или заложите объекты на сумму не менее ${-actor.cash} ₽.',
+          'Чтобы продолжить партию, продайте филиалы или заложите активы на сумму не менее ${-actor.cash} ₽.',
       amountBadge: 'Долг ${-actor.cash} ₽',
       isPositiveAmount: false,
       balanceAfter: actor.cash,
@@ -1842,7 +1842,7 @@ class GameViewModel extends ChangeNotifier {
       title: 'Банкротство участника ${actor.name}',
       details: creditor != null
           ? 'Игрок не смог оплатить долг. Все владения ($transferredCount шт.) перешли кредитору ${creditor.name}.'
-          : 'Игрок выбывает из партии. Все его владения ($transferredCount шт.) возвращены в городскую казну.',
+          : 'Игрок выбывает из партии. Все его активы ($transferredCount шт.) возвращены на городской рынок.',
       balanceAfter: 0,
     );
 
@@ -1853,7 +1853,7 @@ class GameViewModel extends ChangeNotifier {
       _recordEvent(
         actor: _winner,
         category: ChronicleCategory.system,
-        title: 'Победа! Главный меценат Белого — ${_winner!.name}',
+        title: 'Победа! Лидер бизнеса г. Белый — ${_winner!.name}',
         details:
             'Итоговый капитал победителя: ${calculateNetWorth(_winner!.id)} ₽.',
         balanceAfter: _winner!.cash,
@@ -1880,7 +1880,7 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.system,
       title: 'Итоги по капиталу: победил ${_winner!.name}!',
       details:
-          'Совокупная стоимость наличных, земель и усадеб победителя составила ${calculateNetWorth(_winner!.id)} ₽.',
+          'Совокупная стоимость наличных, недвижимости и филиалов победителя составила ${calculateNetWorth(_winner!.id)} ₽.',
       balanceAfter: _winner!.cash,
     );
     _storageService.clearSavedGame();

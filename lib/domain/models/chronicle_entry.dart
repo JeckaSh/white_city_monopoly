@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
 enum ChronicleCategory {
-  move('Ход', Icons.directions_walk_rounded, Color(0xFF64B5F6)),
-  purchase('Сделка', Icons.shopping_bag_rounded, Color(0xFF81C784)),
-  rent('Рента', Icons.swap_horiz_rounded, Color(0xFFFFB74D)),
-  building('Стройка', Icons.home_work_rounded, Color(0xFFAED581)),
-  card('Известие', Icons.mail_rounded, Color(0xFFFF8A65)),
-  tax('Казна и сборы', Icons.account_balance_rounded, Color(0xFFE57373)),
-  jail('Гауптвахта', Icons.gavel_rounded, Color(0xFFBA68C8)),
-  system('Партия', Icons.castle_rounded, Color(0xFFD4AF37));
+  move('Ход', Icons.directions_car_rounded, Color(0xFF38BDF8)),
+  purchase('Сделка', Icons.shopping_bag_rounded, Color(0xFF34D399)),
+  rent('Аренда', Icons.swap_horiz_rounded, Color(0xFFFBBF24)),
+  building('Развитие', Icons.apartment_rounded, Color(0xFFA3E635)),
+  card('Событие', Icons.notifications_active_rounded, Color(0xFFFB923C)),
+  tax('Налоги и бюджет', Icons.account_balance_rounded, Color(0xFFF87171)),
+  jail('Полиция', Icons.local_police_rounded, Color(0xFFC084FC)),
+  system('Партия', Icons.location_city_rounded, Color(0xFF38BDF8));
 
   const ChronicleCategory(this.label, this.icon, this.accentColor);
 
