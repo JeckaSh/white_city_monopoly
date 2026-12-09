@@ -100,75 +100,71 @@ void main() {
         expect(vm.players[1].cash, lessThan(1500));
       });
 
-      /*
-    test(
-        'player-to-player trading exchanges properties + cash and forbids trading improved districts',
-        () async {
-      final vm = GameViewModel(random: Random(31), enableAnimations: false);
-      addTearDown(vm.dispose);
+      test('player-to-player trading exchanges properties + cash and forbids trading improved districts', () async {
+        final vm = GameViewModel(random: Random(31), enableAnimations: false);
+        addTearDown(vm.dispose);
 
-      await vm.startNewGame(const <PlayerConfig>[
-        PlayerConfig(
-          name: 'Инвестор А',
-          isBot: false,
-          colorValue: 0xFFE53935,
-          token: TokenKind.car,
-        ),
-        PlayerConfig(
-          name: 'Инвестор Б',
-          isBot: false,
-          colorValue: 0xFF1E88E5,
-          token: TokenKind.phone,
-        ),
-      ]);
+        await vm.startNewGame(const <PlayerConfig>[
+          PlayerConfig(
+            name: 'Инвестор А',
+            isBot: false,
+            colorValue: 0xFFE53935,
+            token: TokenKind.car,
+          ),
+          PlayerConfig(
+            name: 'Инвестор Б',
+            isBot: false,
+            colorValue: 0xFF1E88E5,
+            token: TokenKind.gadget,
+          ),
+        ]);
 
-      // A buys tile 1 (brown, 60 ₽)
-      await vm.rollDiceAndMove(forcedDie1: 1, forcedDie2: 0);
-      expect(vm.buyCurrentProperty(), isTrue);
-      vm.endTurn();
+        // A buys tile 1 (brown, 60 ₽)
+        await vm.rollDiceAndMove(forcedDie1: 1, forcedDie2: 0);
+        expect(vm.buyCurrentProperty(), isTrue);
+        vm.endTurn();
 
-      // B buys tile 3 (brown, 60 ₽)
-      await vm.rollDiceAndMove(forcedDie1: 1, forcedDie2: 2);
-      expect(vm.buyCurrentProperty(), isTrue);
-      vm.endTurn();
+        // B buys tile 3 (brown, 60 ₽)
+        await vm.rollDiceAndMove(forcedDie1: 1, forcedDie2: 2);
+        expect(vm.buyCurrentProperty(), isTrue);
+        vm.endTurn();
 
-      // A buys tile 6 (lightBlue, 100 ₽)
-      await vm.rollDiceAndMove(forcedDie1: 2, forcedDie2: 3);
-      expect(vm.buyCurrentProperty(), isTrue);
-      expect(vm.phase, equals(TurnPhase.readyToEndTurn));
+        // A buys tile 6 (lightBlue, 100 ₽)
+        await vm.rollDiceAndMove(forcedDie1: 2, forcedDie2: 3);
+        expect(vm.buyCurrentProperty(), isTrue);
+        expect(vm.phase, equals(TurnPhase.readyToEndTurn));
 
-      // A proposes trading tile 6 to B in exchange for tile 3 + 20 ₽
-      const offer = TradeOffer(
-        proposerId: 'p_0',
-        recipientId: 'p_1',
-        offeredTileIndices: <int>[6],
-        requestedTileIndices: <int>[3],
-        offeredCash: 0,
-        requestedCash: 20,
-      );
-      expect(vm.isTradeOfferValid(offer), isTrue);
-      expect(vm.proposeTrade(offer), isTrue);
-      expect(vm.phase, equals(TurnPhase.awaitingTradeResponse));
+        // A proposes trading tile 6 to B in exchange for tile 3 + 20 ₽
+        const offer = TradeOffer(
+          proposerId: 'p_0',
+          recipientId: 'p_1',
+          offeredTileIndices: <int>[6],
+          requestedTileIndices: <int>[3],
+          offeredCash: 0,
+          requestedCash: 20,
+        );
+        expect(vm.isTradeOfferValid(offer), isTrue);
+        expect(vm.proposeTrade(offer), isTrue);
+        expect(vm.phase, equals(TurnPhase.awaitingTradeResponse));
 
-      // B accepts trade -> A now owns full brown district (tiles 1 & 3)!
-      expect(vm.acceptActiveTrade(), isTrue);
-      expect(vm.phase, equals(TurnPhase.readyToEndTurn));
-      expect(vm.propertyStateOf(3).ownerId, equals('p_0'));
-      expect(vm.propertyStateOf(6).ownerId, equals('p_1'));
-      expect(vm.ownsFullDistrict('p_0', DistrictGroup.brown), isTrue);
+        // B accepts trade -> A now owns full brown district (tiles 1 & 3)!
+        expect(vm.acceptActiveTrade(), isTrue);
+        expect(vm.phase, equals(TurnPhase.readyToEndTurn));
+        expect(vm.propertyStateOf(3).ownerId, equals('p_0'));
+        expect(vm.propertyStateOf(6).ownerId, equals('p_1'));
+        expect(vm.ownsFullDistrict('p_0', DistrictGroup.brown), isTrue);
 
-      // A builds 1 branch on tile 1 -> brown district tiles can no longer be traded!
-      expect(vm.buildStructure(1), isTrue);
-      expect(
-        vm.tradablePropertiesOf('p_0').map((t) => t.index),
-        isNot(contains(1)),
-      );
-      expect(
-        vm.tradablePropertiesOf('p_0').map((t) => t.index),
-        isNot(contains(3)),
-      );
-    });
-    */
+        // A builds 1 branch on tile 1 -> brown district tiles can no longer be traded!
+        expect(vm.buildStructure(1), isTrue);
+        expect(
+          vm.tradablePropertiesOf('p_0').map((t) => t.index),
+          isNot(contains(1)),
+        );
+        expect(
+          vm.tradablePropertiesOf('p_0').map((t) => t.index),
+          isNot(contains(3)),
+        );
+      });
 
       test('AI trade evaluator declines unfair monopoly giveaways and accepts fair deals', () async {
         final vm = GameViewModel(random: Random(44), enableAnimations: false);
@@ -212,7 +208,7 @@ void main() {
           requestedTileIndices: <int>[3],
           offeredCash: 20,
         );
-        expect(vm.evaluateTradeForBot('p_1', unfairOffer), lessThan(0));
+        expect(vm.evaluateTradeForBot('p_1', unfairOffer).accepted, isFalse);
 
         // Generous offer: Human offers 220 ₽ for tile 3 (60 ₽ face value + monopoly premium covered)
         const generousOffer = TradeOffer(
@@ -222,8 +218,8 @@ void main() {
           offeredCash: 220,
         );
         expect(
-          vm.evaluateTradeForBot('p_1', generousOffer),
-          greaterThanOrEqualTo(0),
+          vm.evaluateTradeForBot('p_1', generousOffer).accepted,
+          isTrue,
         );
         expect(vm.proposeTrade(generousOffer), isTrue);
         await Future<void>.delayed(const Duration(milliseconds: 40));
@@ -257,11 +253,15 @@ void main() {
         await vm.rollDiceAndMove(forcedDie1: 1, forcedDie2: 0);
         vm.buyCurrentProperty();
         vm.endTurn();
-        await vm.rollDiceAndMove(forcedDie1: 2, forcedDie2: 0);
+        // Соперник lands on tile 3 (1 + 2) and sends it to auction
+        await vm.rollDiceAndMove(forcedDie1: 1, forcedDie2: 2);
+        expect(vm.phase, equals(TurnPhase.awaitingBuyDecision));
         vm.skipBuyingProperty();
-        vm.passAuction(); // Соперник passes
-        vm.placeAuctionBid(increment: 50); // Застройщик wins tile 3!
+        expect(vm.passAuction(), isTrue); // Соперник passes
+        expect(vm.placeAuctionBid(increment: 50), isTrue); // Застройщик wins
+        expect(vm.propertyStateOf(3).ownerId, equals('p_0'));
         vm.endTurn();
+        expect(vm.currentPlayer!.id, equals('p_0'));
 
         // Now it is Застройщик's turn: build 4 branches on each of tile 1 and tile 3 (8 total)
         for (var level = 0; level < 4; level++) {
