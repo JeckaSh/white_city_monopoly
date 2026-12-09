@@ -88,7 +88,7 @@ class _BelyMonopolyAppState extends State<BelyMonopolyApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Белый: Монополия',
+      title: 'Монополия - Белый',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.buildTheme(),
       home: GameScreen(

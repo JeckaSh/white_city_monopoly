@@ -5,6 +5,7 @@ import '../../../core/app_theme.dart';
 import '../view_models/game_view_model.dart';
 import 'chronicle_sheet.dart';
 import 'tile_details_sheet.dart';
+import 'trade_sheet.dart';
 
 void showPlayerPortfolioSheet(
   BuildContext context, {
@@ -87,6 +88,26 @@ void showPlayerPortfolioSheet(
                           ),
                       ],
                     ),
+                    if (viewModel.canInitiateTrade &&
+                        !refreshed.isBankrupt &&
+                        refreshed.id != viewModel.currentPlayer?.id) ...<Widget>[
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            showTradeBuilderSheet(
+                              context,
+                              viewModel: viewModel,
+                              initialPartnerId: refreshed.id,
+                            );
+                          },
+                          icon: const Icon(Icons.handshake_rounded, size: 19),
+                          label: Text('Предложить сделку (${refreshed.name})'),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     Text(
                       'Активы в городе Белый (${owned.length})',

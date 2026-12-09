@@ -135,6 +135,9 @@ void main() {
       ]);
       await vm2.rollDiceAndMove(forcedDie1: 3, forcedDie2: 3);
       vm2.skipBuyingProperty();
+      expect(vm2.phase, equals(TurnPhase.auction));
+      vm2.passAuction();
+      vm2.passAuction();
       expect(vm2.phase, equals(TurnPhase.waitingForRoll));
 
       await vm2.rollDiceAndMove(forcedDie1: 2, forcedDie2: 2);

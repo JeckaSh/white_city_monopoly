@@ -309,6 +309,25 @@ class TileDetailsContent extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 5),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                const Text(
+                  'Городской резерв застройки',
+                  style: TextStyle(fontSize: 11.5, color: AppTheme.mutedText),
+                ),
+                Text(
+                  'Фил. ${viewModel.availableCityBranches}/${GameViewModel.maxCityBranches} • '
+                  'БЦ ${viewModel.availableCityCenters}/${GameViewModel.maxCityCenters}',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.goldLight,
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       );

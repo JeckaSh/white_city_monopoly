@@ -10,7 +10,9 @@ import '../../../../domain/models/player.dart';
 import '../../../core/app_theme.dart';
 import '../flame/bely_monopoly_game.dart';
 import '../view_models/game_view_model.dart';
+import 'auction_overlay.dart';
 import 'chronicle_sheet.dart';
+import 'console_banner_overlay.dart';
 import 'main_menu_view.dart';
 import 'multiplayer_lobby_view.dart';
 import 'player_portfolio_sheet.dart';
@@ -18,6 +20,7 @@ import 'pwa_install_sheet.dart';
 import 'settings_view.dart';
 import 'setup_lobby_view.dart';
 import 'tile_details_sheet.dart';
+import 'trade_sheet.dart';
 
 enum _MenuSection {
   mainMenu,
@@ -169,8 +172,23 @@ class _GameScreenState extends State<GameScreen> {
                     widget.viewModel.activeEventCard!,
                   ),
                 ),
+              if (widget.viewModel.phase == TurnPhase.auction &&
+                  widget.viewModel.auctionState != null)
+                Positioned.fill(
+                  child: AuctionOverlayCard(viewModel: widget.viewModel),
+                ),
+              if (widget.viewModel.phase == TurnPhase.awaitingTradeResponse &&
+                  widget.viewModel.activeTradeOffer != null)
+                Positioned.fill(
+                  child: IncomingTradeOverlayCard(viewModel: widget.viewModel),
+                ),
               if (widget.viewModel.phase == TurnPhase.gameOver)
                 Positioned.fill(child: _buildVictoryOverlay(context)),
+              Positioned.fill(
+                child: ConsoleBannerOverlay(
+                  banner: widget.viewModel.latestBanner,
+                ),
+              ),
             ],
           ),
         ),
@@ -203,8 +221,23 @@ class _GameScreenState extends State<GameScreen> {
                     widget.viewModel.activeEventCard!,
                   ),
                 ),
+              if (widget.viewModel.phase == TurnPhase.auction &&
+                  widget.viewModel.auctionState != null)
+                Positioned.fill(
+                  child: AuctionOverlayCard(viewModel: widget.viewModel),
+                ),
+              if (widget.viewModel.phase == TurnPhase.awaitingTradeResponse &&
+                  widget.viewModel.activeTradeOffer != null)
+                Positioned.fill(
+                  child: IncomingTradeOverlayCard(viewModel: widget.viewModel),
+                ),
               if (widget.viewModel.phase == TurnPhase.gameOver)
                 Positioned.fill(child: _buildVictoryOverlay(context)),
+              Positioned.fill(
+                child: ConsoleBannerOverlay(
+                  banner: widget.viewModel.latestBanner,
+                ),
+              ),
             ],
           ),
         ),
@@ -803,6 +836,75 @@ class _GameScreenState extends State<GameScreen> {
     final actor = vm.currentPlayer;
     if (actor == null) return const SizedBox.shrink();
 
+    if (vm.phase == TurnPhase.auction) {
+      final bidder = vm.activeAuctionBidder;
+      final myBidTurn = vm.canControlAuctionTurn;
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(
+          color: AppTheme.surfaceElevated,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: myBidTurn ? const Color(0xFFF59E0B) : Colors.white12,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Icon(
+              Icons.gavel_rounded,
+              size: 18,
+              color: myBidTurn ? const Color(0xFFFBBF24) : AppTheme.goldLight,
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                myBidTurn
+                    ? 'Аукцион: ваша очередь сделать ставку!'
+                    : 'Городской аукцион • слово за ${bidder?.name ?? "..."}',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (vm.phase == TurnPhase.awaitingTradeResponse) {
+      final myResponse = vm.canRespondToActiveTrade;
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(
+          color: AppTheme.surfaceElevated,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: myResponse ? const Color(0xFF10B981) : Colors.white12,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Icon(
+              Icons.handshake_rounded,
+              size: 18,
+              color: myResponse ? const Color(0xFF34D399) : AppTheme.goldLight,
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                myResponse
+                    ? 'Вам предложена сделка — выберите решение на экране'
+                    : 'Переговоры по сделке...',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     if (!vm.canControlCurrentTurn) {
       final statusLabel = actor.isBot
           ? 'Ходит ${actor.name} (ИИ)...'
@@ -876,14 +978,36 @@ class _GameScreenState extends State<GameScreen> {
                     ),
                   ),
                 ),
+                if (vm.canInitiateTrade) ...<Widget>[
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 12,
+                      ),
+                    ),
+                    onPressed: () => showTradeBuilderSheet(
+                      context,
+                      viewModel: vm,
+                    ),
+                    child: const Icon(Icons.handshake_rounded, size: 20),
+                  ),
+                ],
                 const SizedBox(width: 8),
                 OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 12,
+                    ),
+                  ),
                   onPressed: () => showPlayerPortfolioSheet(
                     context,
                     viewModel: vm,
                     player: actor,
                   ),
-                  child: const Icon(Icons.business_rounded),
+                  child: const Icon(Icons.business_rounded, size: 20),
                 ),
               ],
             ),
@@ -927,9 +1051,10 @@ class _GameScreenState extends State<GameScreen> {
             const SizedBox(width: 8),
             Expanded(
               flex: 2,
-              child: OutlinedButton(
+              child: OutlinedButton.icon(
                 onPressed: vm.skipBuyingProperty,
-                child: const Text('Пропустить'),
+                icon: const Icon(Icons.gavel_rounded, size: 18),
+                label: const Text('Аукцион'),
               ),
             ),
           ],
@@ -989,6 +1114,17 @@ class _GameScreenState extends State<GameScreen> {
                 label: const Text('Завершить ход'),
               ),
             ),
+            if (vm.canInitiateTrade) ...<Widget>[
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () => showTradeBuilderSheet(
+                  context,
+                  viewModel: vm,
+                ),
+                icon: const Icon(Icons.handshake_rounded, size: 18),
+                label: Text(compact ? 'Обмен' : 'Сделка'),
+              ),
+            ],
             const SizedBox(width: 8),
             OutlinedButton.icon(
               onPressed: () => showPlayerPortfolioSheet(
@@ -1002,6 +1138,8 @@ class _GameScreenState extends State<GameScreen> {
           ],
         );
 
+      case TurnPhase.auction:
+      case TurnPhase.awaitingTradeResponse:
       case TurnPhase.setup:
       case TurnPhase.gameOver:
         return const SizedBox.shrink();

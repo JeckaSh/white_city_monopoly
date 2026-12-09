@@ -10,6 +10,7 @@ import '../../../../domain/models/chronicle_entry.dart';
 import '../../../../domain/models/event_card.dart';
 import '../../../../domain/models/multiplayer_models.dart';
 import '../../../../domain/models/player.dart';
+import '../../../../domain/models/trade_and_auction_models.dart';
 
 enum TurnPhase {
   setup,
@@ -17,6 +18,8 @@ enum TurnPhase {
   rolling,
   moving,
   awaitingBuyDecision,
+  auction,
+  awaitingTradeResponse,
   showingEventCard,
   resolvingDebt,
   readyToEndTurn,
@@ -69,11 +72,37 @@ class GameViewModel extends ChangeNotifier {
   bool _extraRollGranted = false;
   bool get extraRollGranted => _extraRollGranted;
 
+  static const int maxCityBranches = 32;
+  static const int maxCityCenters = 12;
+
   int? _selectedTileIndex;
   int? get selectedTileIndex => _selectedTileIndex;
 
   EventCard? _activeEventCard;
   EventCard? get activeEventCard => _activeEventCard;
+
+  AuctionState? _auctionState;
+  AuctionState? get auctionState => _auctionState;
+
+  TradeOffer? _activeTradeOffer;
+  TradeOffer? get activeTradeOffer => _activeTradeOffer;
+  TurnPhase _phaseBeforeTrade = TurnPhase.waitingForRoll;
+
+  ConsoleBannerEvent? _latestBanner;
+  ConsoleBannerEvent? get latestBanner => _latestBanner;
+  int _bannerSeq = 0;
+  final Map<String, int> _lastBotTradeTurnByPlayer = <String, int>{};
+
+  int get usedCityBranches => _properties.values
+      .where((p) => p.level >= 1 && p.level <= 4)
+      .fold<int>(0, (sum, p) => sum + p.level);
+
+  int get usedCityCenters =>
+      _properties.values.where((p) => p.level >= 5).length;
+
+  int get availableCityBranches => max(0, maxCityBranches - usedCityBranches);
+
+  int get availableCityCenters => max(0, maxCityCenters - usedCityCenters);
 
   String? _pendingCreditorId;
   String? get pendingCreditorId => _pendingCreditorId;
@@ -110,6 +139,50 @@ class GameViewModel extends ChangeNotifier {
     if (actor == null || actor.isBot || actor.isBankrupt) return false;
     if (!_isMultiplayer) return true;
     return actor.id == _localPlayerId;
+  }
+
+  Player? get activeAuctionBidder =>
+      playerById(_auctionState?.currentBidderId);
+
+  bool get canControlAuctionTurn {
+    if (_phase != TurnPhase.auction) return false;
+    final bidder = activeAuctionBidder;
+    if (bidder == null || bidder.isBot || bidder.isBankrupt) return false;
+    if (!_isMultiplayer) return true;
+    return bidder.id == _localPlayerId;
+  }
+
+  bool get canRespondToActiveTrade {
+    if (_phase != TurnPhase.awaitingTradeResponse) return false;
+    final offer = _activeTradeOffer;
+    if (offer == null) return false;
+    final recipient = playerById(offer.recipientId);
+    if (recipient == null || recipient.isBot || recipient.isBankrupt) {
+      return false;
+    }
+    if (!_isMultiplayer) return true;
+    return recipient.id == _localPlayerId;
+  }
+
+  bool get canCancelActiveTrade {
+    if (_phase != TurnPhase.awaitingTradeResponse) return false;
+    final offer = _activeTradeOffer;
+    if (offer == null) return false;
+    final proposer = playerById(offer.proposerId);
+    if (proposer == null || proposer.isBot || proposer.isBankrupt) return false;
+    if (!_isMultiplayer) return true;
+    return proposer.id == _localPlayerId;
+  }
+
+  bool get canInitiateTrade {
+    if (!canControlCurrentTurn) return false;
+    if (_phase != TurnPhase.waitingForRoll &&
+        _phase != TurnPhase.readyToEndTurn) {
+      return false;
+    }
+    final actor = currentPlayer;
+    if (actor == null || actor.inJail) return false;
+    return _players.where((p) => !p.isBankrupt && p.id != actor.id).isNotEmpty;
   }
 
   void Function(Map<String, dynamic> snapshot)? _onBroadcastSnapshot;
@@ -232,6 +305,11 @@ class GameViewModel extends ChangeNotifier {
     _consecutiveDoubles = 0;
     _extraRollGranted = false;
     _activeEventCard = null;
+    _auctionState = null;
+    _activeTradeOffer = null;
+    _latestBanner = null;
+    _bannerSeq = 0;
+    _lastBotTradeTurnByPlayer.clear();
     _pendingCreditorId = null;
     _winner = null;
     _selectedTileIndex = 0;
@@ -293,6 +371,9 @@ class GameViewModel extends ChangeNotifier {
       _consecutiveDoubles = 0;
       _extraRollGranted = false;
       _activeEventCard = null;
+      _auctionState = null;
+      _activeTradeOffer = null;
+      _latestBanner = null;
       _pendingCreditorId = null;
       _winner = null;
       _selectedTileIndex = currentPlayer?.position ?? 0;
@@ -321,6 +402,8 @@ class GameViewModel extends ChangeNotifier {
           .values[savedPhaseIndex.clamp(0, TurnPhase.values.length - 1)];
       _phase = (restoredPhase == TurnPhase.rolling ||
               restoredPhase == TurnPhase.moving ||
+              restoredPhase == TurnPhase.auction ||
+              restoredPhase == TurnPhase.awaitingTradeResponse ||
               restoredPhase == TurnPhase.showingEventCard ||
               restoredPhase == TurnPhase.setup ||
               restoredPhase == TurnPhase.gameOver)
@@ -343,6 +426,9 @@ class GameViewModel extends ChangeNotifier {
     _sessionGeneration++;
     _phase = TurnPhase.setup;
     _activeEventCard = null;
+    _auctionState = null;
+    _activeTradeOffer = null;
+    _latestBanner = null;
     _hasSavedSession = await _storageService.hasSavedGame();
     _safeNotify();
   }
@@ -411,6 +497,11 @@ class GameViewModel extends ChangeNotifier {
     _consecutiveDoubles = 0;
     _extraRollGranted = false;
     _activeEventCard = null;
+    _auctionState = null;
+    _activeTradeOffer = null;
+    _latestBanner = null;
+    _bannerSeq = 0;
+    _lastBotTradeTurnByPlayer.clear();
     _pendingCreditorId = null;
     _winner = null;
     _selectedTileIndex = 0;
@@ -460,6 +551,10 @@ class GameViewModel extends ChangeNotifier {
       'consecutiveDoubles': _consecutiveDoubles,
       'extraRollGranted': _extraRollGranted,
       'activeEventCardId': _activeEventCard?.id,
+      'auction': _auctionState?.toJson(),
+      'tradeOffer': _activeTradeOffer?.toJson(),
+      'phaseBeforeTrade': _phaseBeforeTrade.index,
+      'banner': _latestBanner?.toJson(),
       'pendingCreditorId': _pendingCreditorId,
       'winnerId': _winner?.id,
       'turnNumber': _turnNumber,
@@ -508,6 +603,25 @@ class GameViewModel extends ChangeNotifier {
     final cardId = snapshot['activeEventCardId'] as String?;
     _activeEventCard = _findCardById(cardId);
 
+    final rawAuction = snapshot['auction'] as Map<String, dynamic>?;
+    _auctionState = rawAuction != null ? AuctionState.fromJson(rawAuction) : null;
+
+    final rawTrade = snapshot['tradeOffer'] as Map<String, dynamic>?;
+    _activeTradeOffer = rawTrade != null ? TradeOffer.fromJson(rawTrade) : null;
+
+    final beforeTradeIdx = (snapshot['phaseBeforeTrade'] as int?) ??
+        TurnPhase.waitingForRoll.index;
+    _phaseBeforeTrade = TurnPhase
+        .values[beforeTradeIdx.clamp(0, TurnPhase.values.length - 1)];
+
+    final rawBanner = snapshot['banner'] as Map<String, dynamic>?;
+    if (rawBanner != null) {
+      final parsedBanner = ConsoleBannerEvent.fromJson(rawBanner);
+      if (_latestBanner == null || parsedBanner.seq != _latestBanner!.seq) {
+        _latestBanner = parsedBanner;
+      }
+    }
+
     final winnerId = snapshot['winnerId'] as String?;
     _winner = playerById(winnerId);
 
@@ -545,6 +659,45 @@ class GameViewModel extends ChangeNotifier {
     RemotePlayerAction action,
   ) async {
     if (!_isMultiplayer || !_isMultiplayerHost) return;
+
+    switch (action.type) {
+      case 'auction_bid':
+        if (_phase == TurnPhase.auction &&
+            _auctionState?.currentBidderId == playerId) {
+          placeAuctionBid(increment: action.amount ?? 10);
+        }
+        return;
+      case 'auction_pass':
+        if (_phase == TurnPhase.auction &&
+            _auctionState?.currentBidderId == playerId) {
+          passAuction();
+        }
+        return;
+      case 'accept_trade':
+        if (_phase == TurnPhase.awaitingTradeResponse &&
+            _activeTradeOffer?.recipientId == playerId) {
+          acceptActiveTrade();
+        }
+        return;
+      case 'decline_trade':
+        if (_phase == TurnPhase.awaitingTradeResponse &&
+            _activeTradeOffer?.recipientId == playerId) {
+          declineActiveTrade();
+        }
+        return;
+      case 'cancel_trade':
+        if (_phase == TurnPhase.awaitingTradeResponse &&
+            _activeTradeOffer?.proposerId == playerId) {
+          cancelActiveTrade();
+        }
+        return;
+      case 'propose_trade':
+        if (currentPlayer?.id == playerId && action.payload != null) {
+          proposeTrade(TradeOffer.fromJson(action.payload!));
+        }
+        return;
+    }
+
     if (currentPlayer?.id != playerId) return;
 
     switch (action.type) {
@@ -606,6 +759,22 @@ class GameViewModel extends ChangeNotifier {
       balanceAfter: asBot.cash,
     );
     _safeNotify();
+
+    if (_phase == TurnPhase.auction &&
+        _auctionState?.currentBidderId == playerId) {
+      _scheduleBotAuctionStepIfNeeded();
+      return;
+    }
+    if (_phase == TurnPhase.awaitingTradeResponse) {
+      if (_activeTradeOffer?.recipientId == playerId) {
+        _scheduleBotTradeResponse(asBot, _activeTradeOffer!);
+        return;
+      }
+      if (_activeTradeOffer?.proposerId == playerId) {
+        cancelActiveTrade();
+      }
+    }
+
     if (currentPlayer?.id == playerId) {
       if (_phase == TurnPhase.waitingForRoll) {
         _scheduleBotIfNeeded();
@@ -751,6 +920,8 @@ class GameViewModel extends ChangeNotifier {
       return false;
     }
     if (actor.cash < tile.houseCost) return false;
+    if (state.level < 4 && availableCityBranches <= 0) return false;
+    if (state.level == 4 && availableCityCenters <= 0) return false;
 
     final group = tile.group!;
     if (!ownsFullDistrict(actorId, group) || !districtHasNoMortgages(group)) {
@@ -858,11 +1029,17 @@ class GameViewModel extends ChangeNotifier {
     if (actor == null || !canSellBuildingOn(tileIndex, actor.id)) return false;
     final tile = tiles[tileIndex];
     final state = propertyStateOf(tileIndex);
-    final refund = tile.houseCost ~/ 2;
+    var levelsSold = 1;
+    if (state.level == 5 && availableCityBranches < 4) {
+      // Official shortage rule: if fewer than 4 branches remain in bank,
+      // liquidate the entire Business Center down to an unimproved lot.
+      levelsSold = 5;
+    }
+    final refund = levelsSold * (tile.houseCost ~/ 2);
     final updatedActor = actor.copyWith(cash: actor.cash + refund);
 
     _updatePlayer(updatedActor);
-    _properties[tileIndex] = state.copyWith(level: state.level - 1);
+    _properties[tileIndex] = state.copyWith(level: state.level - levelsSold);
     final newRent = calculateRent(tileIndex);
 
     _recordEvent(
@@ -1069,6 +1246,12 @@ class GameViewModel extends ChangeNotifier {
       _consecutiveDoubles++;
       if (_consecutiveDoubles >= 3) {
         _sendToJail(actor);
+        _emitBanner(
+          tag: 'ПАТРУЛЬ ДПС',
+          title: '3 дубля подряд!',
+          subtitle: '${actor.name} отправляется в Отдел полиции',
+          tone: ConsoleBannerTone.alert,
+        );
         _recordEvent(
           actor: currentPlayer!,
           category: ChronicleCategory.jail,
@@ -1082,6 +1265,12 @@ class GameViewModel extends ChangeNotifier {
         return;
       }
       _extraRollGranted = true;
+      _emitBanner(
+        tag: 'ДУБЛЬ $_die1:$_die2',
+        title: 'Повторный ход для ${actor.name}!',
+        subtitle: 'Переход на «${targetTile.shortName}»',
+        tone: ConsoleBannerTone.info,
+      );
       _recordEvent(
         actor: actor,
         category: ChronicleCategory.move,
@@ -1187,6 +1376,12 @@ class GameViewModel extends ChangeNotifier {
       var updated = actor.copyWith(position: nextPos);
       if (direction > 0 && nextPos == 0) {
         updated = updated.copyWith(cash: updated.cash + 200);
+        _emitBanner(
+          tag: 'СТАРТ +200 ₽',
+          title: '${updated.name} завершил круг!',
+          subtitle: 'Начислен оборотный бонус +200 ₽',
+          tone: ConsoleBannerTone.deal,
+        );
         _recordEvent(
           actor: updated,
           category: ChronicleCategory.tax,
@@ -1280,6 +1475,12 @@ class GameViewModel extends ChangeNotifier {
 
       case TileType.goToJail:
         _sendToJail(actor);
+        _emitBanner(
+          tag: 'ПАТРУЛЬ ДПС',
+          title: 'Инспекция на маршруте!',
+          subtitle: '${actor.name} доставлен в Отдел полиции',
+          tone: ConsoleBannerTone.alert,
+        );
         _recordEvent(
           actor: currentPlayer!,
           category: ChronicleCategory.jail,
@@ -1603,6 +1804,15 @@ class GameViewModel extends ChangeNotifier {
         tile.group != null && ownsFullDistrict(actor.id, tile.group!);
     final currentRent = calculateRent(tile.index);
 
+    if (completedMonopoly) {
+      _emitBanner(
+        tag: 'МОНОПОЛИЯ!',
+        title: 'Собран квартал «${tile.group!.title}»',
+        subtitle: '${updatedActor.name}: базовая аренда ×2 и открыты филиалы!',
+        tone: ConsoleBannerTone.monopoly,
+      );
+    }
+
     _recordEvent(
       actor: updatedActor,
       category: ChronicleCategory.purchase,
@@ -1619,6 +1829,8 @@ class GameViewModel extends ChangeNotifier {
     return true;
   }
 
+  /// Declines direct purchase at face value and immediately opens a live
+  /// auction among all solvent players (classic & Nintendo Switch Monopoly rule).
   void skipBuyingProperty() {
     if (_isMultiplayer && !_isMultiplayerHost) {
       if (!canControlCurrentTurn) return;
@@ -1628,16 +1840,783 @@ class GameViewModel extends ChangeNotifier {
     final actor = currentPlayer;
     if (actor == null || _phase != TurnPhase.awaitingBuyDecision) return;
     final tile = tiles[actor.position];
+    final state = propertyStateOf(tile.index);
+    if (!tile.isPurchasable || state.ownerId != null) {
+      _finishPostLandingPhase();
+      return;
+    }
+
+    _startPropertyAuction(tile, declinedBy: actor);
+  }
+
+  void _startPropertyAuction(BoardTile tile, {required Player declinedBy}) {
+    final orderedParticipants = <String>[];
+    final initialPassed = <String>{};
+
+    for (var offset = 0; offset < _players.length; offset++) {
+      final p = _players[(_currentPlayerIndex + offset) % _players.length];
+      if (p.isBankrupt) continue;
+      orderedParticipants.add(p.id);
+      if (p.cash < 10) {
+        initialPassed.add(p.id);
+      }
+    }
+
+    final activeBidders = orderedParticipants
+        .where((id) => !initialPassed.contains(id))
+        .toList();
+
+    if (activeBidders.isEmpty) {
+      _recordEvent(
+        actor: declinedBy,
+        category: ChronicleCategory.purchase,
+        title: 'Торги не состоялись: «${tile.shortName}»',
+        details:
+            'Ни у одного участника нет минимум 10 ₽ для участия в аукционе. Объект остаётся свободным.',
+        balanceAfter: declinedBy.cash,
+        tileIndex: tile.index,
+      );
+      _finishPostLandingPhase();
+      return;
+    }
+
+    _auctionState = AuctionState(
+      tileIndex: tile.index,
+      participantIds: orderedParticipants,
+      passedIds: initialPassed,
+      currentBidderId: activeBidders.first,
+      currentBid: 0,
+      highestBidderId: null,
+    );
+    _phase = TurnPhase.auction;
+
+    _emitBanner(
+      tag: 'АУКЦИОН!',
+      title: 'Торги за «${tile.shortName}»',
+      subtitle: 'Госцена ${tile.price} ₽ • Ставки от 10 ₽',
+      tone: ConsoleBannerTone.auction,
+    );
+
     _recordEvent(
-      actor: actor,
+      actor: declinedBy,
       category: ChronicleCategory.purchase,
-      title: 'Пропуск покупки: «${tile.shortName}»',
+      title: 'Аукцион: «${tile.name}» выставлен на торги',
       details:
-          'Объект стоимостью ${tile.price} ₽ оставлен свободным (на счёте игрока остаётся ${actor.cash} ₽).',
-      balanceAfter: actor.cash,
+          '${declinedBy.name} отказался покупать за ${tile.price} ₽. Начинаются открытые торги со стартовой ставки 10 ₽.',
+      balanceAfter: declinedBy.cash,
       tileIndex: tile.index,
     );
+
+    _safeNotify();
+    _scheduleBotAuctionStepIfNeeded();
+  }
+
+  bool placeAuctionBid({int increment = 10}) {
+    final normalizedIncrement = max(10, increment);
+    if (_isMultiplayer && !_isMultiplayerHost) {
+      if (!canControlAuctionTurn) return false;
+      _onSendRemoteAction?.call(
+        RemotePlayerAction(type: 'auction_bid', amount: normalizedIncrement),
+      );
+      return true;
+    }
+
+    final auction = _auctionState;
+    if (_phase != TurnPhase.auction || auction == null) return false;
+    final bidder = playerById(auction.currentBidderId);
+    if (bidder == null || bidder.isBankrupt) return false;
+
+    final newBid = auction.currentBid <= 0
+        ? normalizedIncrement
+        : auction.currentBid + normalizedIncrement;
+    if (newBid < auction.minimumNextBid || bidder.cash < newBid) {
+      return false;
+    }
+
+    final nextMin = newBid + 10;
+    final updatedPassed = Set<String>.of(auction.passedIds);
+    for (final pid in auction.participantIds) {
+      if (pid == bidder.id || updatedPassed.contains(pid)) continue;
+      final other = playerById(pid);
+      if (other == null || other.isBankrupt || other.cash < nextMin) {
+        updatedPassed.add(pid);
+      }
+    }
+
+    _auctionState = auction.copyWith(
+      currentBid: newBid,
+      highestBidderId: bidder.id,
+      passedIds: updatedPassed,
+    );
+
+    _advanceOrConcludeAuction(afterActorId: bidder.id);
+    return true;
+  }
+
+  bool passAuction() {
+    if (_isMultiplayer && !_isMultiplayerHost) {
+      if (!canControlAuctionTurn) return false;
+      _onSendRemoteAction?.call(
+        const RemotePlayerAction(type: 'auction_pass'),
+      );
+      return true;
+    }
+
+    final auction = _auctionState;
+    if (_phase != TurnPhase.auction || auction == null) return false;
+    final passerId = auction.currentBidderId;
+
+    final updatedPassed = Set<String>.of(auction.passedIds)..add(passerId);
+    _auctionState = auction.copyWith(passedIds: updatedPassed);
+
+    _advanceOrConcludeAuction(afterActorId: passerId);
+    return true;
+  }
+
+  void _advanceOrConcludeAuction({required String afterActorId}) {
+    final auction = _auctionState;
+    if (auction == null) return;
+    final tile = tiles[auction.tileIndex];
+
+    final remaining = auction.participantIds
+        .where((id) => !auction.passedIds.contains(id))
+        .toList();
+
+    if (auction.highestBidderId != null) {
+      final challengers =
+          remaining.where((id) => id != auction.highestBidderId).toList();
+      if (challengers.isEmpty) {
+        _concludeAuctionWinner(
+          winnerId: auction.highestBidderId!,
+          winningBid: auction.currentBid,
+          tile: tile,
+        );
+        return;
+      }
+      final nextBidder = _pickNextClockwiseId(
+        ordered: auction.participantIds,
+        eligible: challengers.toSet(),
+        afterId: afterActorId,
+      );
+      _auctionState = auction.copyWith(currentBidderId: nextBidder);
+      _safeNotify();
+      _scheduleBotAuctionStepIfNeeded();
+      return;
+    }
+
+    // Nobody has placed a bid yet
+    if (remaining.isEmpty) {
+      _auctionState = null;
+      _recordEvent(
+        category: ChronicleCategory.purchase,
+        title: 'Аукцион закрыт без ставок: «${tile.shortName}»',
+        details: 'Все участники спасовали — объект остаётся свободным.',
+        tileIndex: tile.index,
+      );
+      _finishPostLandingPhase();
+      return;
+    }
+
+    final nextBidder = _pickNextClockwiseId(
+      ordered: auction.participantIds,
+      eligible: remaining.toSet(),
+      afterId: afterActorId,
+    );
+    _auctionState = auction.copyWith(currentBidderId: nextBidder);
+    _safeNotify();
+    _scheduleBotAuctionStepIfNeeded();
+  }
+
+  String _pickNextClockwiseId({
+    required List<String> ordered,
+    required Set<String> eligible,
+    required String afterId,
+  }) {
+    final startIdx = max(0, ordered.indexOf(afterId));
+    for (var step = 1; step <= ordered.length; step++) {
+      final candidate = ordered[(startIdx + step) % ordered.length];
+      if (eligible.contains(candidate)) return candidate;
+    }
+    return eligible.first;
+  }
+
+  void _concludeAuctionWinner({
+    required String winnerId,
+    required int winningBid,
+    required BoardTile tile,
+  }) {
+    _auctionState = null;
+    final winner = playerById(winnerId);
+    if (winner == null) {
+      _finishPostLandingPhase();
+      return;
+    }
+
+    final updatedWinner = winner.copyWith(cash: winner.cash - winningBid);
+    _updatePlayer(updatedWinner);
+    final prevState = propertyStateOf(tile.index);
+    _properties[tile.index] = prevState.copyWith(ownerId: updatedWinner.id);
+
+    final completedMonopoly =
+        tile.group != null && ownsFullDistrict(updatedWinner.id, tile.group!);
+    final currentRent = calculateRent(tile.index);
+
+    if (completedMonopoly) {
+      _emitBanner(
+        tag: 'МОНОПОЛИЯ!',
+        title: '${updatedWinner.name} собрал «${tile.group!.title}»!',
+        subtitle: 'Победа на аукционе за $winningBid ₽ • Аренда ×2',
+        tone: ConsoleBannerTone.monopoly,
+      );
+    } else {
+      _emitBanner(
+        tag: 'ПРОДАНО ЗА $winningBid ₽!',
+        title: '«${tile.shortName}» → ${updatedWinner.name}',
+        subtitle: 'Выиграно на торгах (госцена ${tile.price} ₽)',
+        tone: ConsoleBannerTone.auction,
+      );
+    }
+
+    _recordEvent(
+      actor: updatedWinner,
+      category: ChronicleCategory.purchase,
+      title: 'Победа на аукционе: «${tile.name}» за $winningBid ₽',
+      details: completedMonopoly
+          ? 'Лот выигран на торгах (госцена ${tile.price} ₽). Собран весь квартал «${tile.group!.title}» — аренда удвоена ($currentRent ₽)!'
+          : 'Лот выигран на торгах за $winningBid ₽ (госцена ${tile.price} ₽, текущая аренда: $currentRent ₽).',
+      amountBadge: '-$winningBid ₽',
+      isPositiveAmount: false,
+      balanceAfter: updatedWinner.cash,
+      tileIndex: tile.index,
+    );
+
     _finishPostLandingPhase();
+  }
+
+  void _scheduleBotAuctionStepIfNeeded() {
+    final auction = _auctionState;
+    if (_phase != TurnPhase.auction || auction == null) return;
+    final bidder = playerById(auction.currentBidderId);
+    if (bidder == null || !bidder.isBot) return;
+
+    final gen = _sessionGeneration;
+    final expectedBidderId = bidder.id;
+    final expectedBid = auction.currentBid;
+
+    Future<void>(() async {
+      if (enableAnimations) {
+        await Future<void>.delayed(const Duration(milliseconds: 520));
+      }
+      if (!_isValidSession(gen) || _phase != TurnPhase.auction) return;
+      final liveAuction = _auctionState;
+      if (liveAuction == null ||
+          liveAuction.currentBidderId != expectedBidderId ||
+          liveAuction.currentBid != expectedBid) {
+        return;
+      }
+      final bot = playerById(expectedBidderId);
+      if (bot == null || !bot.isBot || bot.isBankrupt) return;
+
+      final tile = tiles[liveAuction.tileIndex];
+      final maxWilling = _computeBotMaxAuctionBid(bot, tile);
+      final minNext = liveAuction.minimumNextBid;
+
+      if (minNext <= maxWilling && bot.cash >= minNext) {
+        final headroom = maxWilling - liveAuction.currentBid;
+        final step = (headroom >= 90 &&
+                bot.cash >= liveAuction.currentBid + 50 &&
+                liveAuction.currentBid < tile.price ~/ 2)
+            ? 50
+            : 10;
+        placeAuctionBid(increment: step);
+      } else {
+        passAuction();
+      }
+    });
+  }
+
+  int _computeBotMaxAuctionBid(Player bot, BoardTile tile) {
+    var valuation = (tile.price * 0.92).round();
+
+    if (tile.group != null) {
+      final groupTiles = _boardRepository.tilesInGroup(tile.group!);
+      final myCount = groupTiles
+          .where((t) => propertyStateOf(t.index).ownerId == bot.id)
+          .length;
+      final completesMine = myCount == groupTiles.length - 1;
+      final blocksOpponent = _players.any((other) {
+        if (other.id == bot.id || other.isBankrupt) return false;
+        final theirCount = groupTiles
+            .where((t) => propertyStateOf(t.index).ownerId == other.id)
+            .length;
+        return theirCount == groupTiles.length - 1;
+      });
+
+      if (completesMine) {
+        valuation = (tile.price * 1.45).round();
+      } else if (blocksOpponent) {
+        valuation = (tile.price * 1.22).round();
+      } else if (myCount > 0) {
+        valuation = (tile.price * 1.05).round();
+      }
+    } else if (tile.type == TileType.transport) {
+      final ownedTransports = tiles
+          .where(
+            (t) =>
+                t.type == TileType.transport &&
+                propertyStateOf(t.index).ownerId == bot.id,
+          )
+          .length;
+      valuation = (tile.price * (0.85 + ownedTransports * 0.22)).round();
+    }
+
+    final safetyReserve = valuation > tile.price ? 30 : 75;
+    final affordableCap = max(0, bot.cash - safetyReserve);
+    return min(valuation, affordableCap);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Player-to-Player & AI Trading (Nintendo Switch style)
+  // ---------------------------------------------------------------------------
+
+  /// Returns properties owned by [playerId] that can currently be traded
+  /// (official rule: no buildings may stand on any tile of that district).
+  List<BoardTile> tradablePropertiesOf(String playerId) {
+    return ownedPropertiesOf(playerId).where((tile) {
+      if (tile.group == null) return true;
+      return _boardRepository
+          .tilesInGroup(tile.group!)
+          .every((t) => propertyStateOf(t.index).level == 0);
+    }).toList(growable: false);
+  }
+
+  bool isTradeOfferValid(TradeOffer offer) {
+    if (offer.proposerId == offer.recipientId) return false;
+    if (!offer.hasAnyAssetsOrCash || offer.isPureCashOnly) return false;
+
+    final proposer = playerById(offer.proposerId);
+    final recipient = playerById(offer.recipientId);
+    if (proposer == null ||
+        recipient == null ||
+        proposer.isBankrupt ||
+        recipient.isBankrupt) {
+      return false;
+    }
+
+    if (offer.offeredCash < 0 || offer.offeredCash > proposer.cash) {
+      return false;
+    }
+    if (offer.requestedCash < 0 || offer.requestedCash > recipient.cash) {
+      return false;
+    }
+    if (offer.offeredJailCards < 0 ||
+        offer.offeredJailCards > proposer.jailFreeCards) {
+      return false;
+    }
+    if (offer.requestedJailCards < 0 ||
+        offer.requestedJailCards > recipient.jailFreeCards) {
+      return false;
+    }
+
+    final proposerTradable =
+        tradablePropertiesOf(proposer.id).map((t) => t.index).toSet();
+    final recipientTradable =
+        tradablePropertiesOf(recipient.id).map((t) => t.index).toSet();
+
+    if (!offer.offeredTileIndices.every(proposerTradable.contains)) {
+      return false;
+    }
+    if (!offer.requestedTileIndices.every(recipientTradable.contains)) {
+      return false;
+    }
+    return true;
+  }
+
+  bool proposeTrade(TradeOffer offer) {
+    if (_isMultiplayer && !_isMultiplayerHost) {
+      if (!canInitiateTrade) return false;
+      _onSendRemoteAction?.call(
+        RemotePlayerAction(type: 'propose_trade', payload: offer.toJson()),
+      );
+      return true;
+    }
+
+    if (_phase != TurnPhase.waitingForRoll &&
+        _phase != TurnPhase.readyToEndTurn) {
+      return false;
+    }
+    if (!isTradeOfferValid(offer)) return false;
+
+    final recipient = playerById(offer.recipientId)!;
+    _phaseBeforeTrade = _phase;
+    _activeTradeOffer = offer;
+    _phase = TurnPhase.awaitingTradeResponse;
+    _safeNotify();
+
+    if (recipient.isBot) {
+      _scheduleBotTradeResponse(recipient, offer);
+    }
+    return true;
+  }
+
+  bool acceptActiveTrade() {
+    if (_isMultiplayer && !_isMultiplayerHost) {
+      if (!canRespondToActiveTrade) return false;
+      _onSendRemoteAction?.call(const RemotePlayerAction(type: 'accept_trade'));
+      return true;
+    }
+
+    final offer = _activeTradeOffer;
+    if (_phase != TurnPhase.awaitingTradeResponse || offer == null) {
+      return false;
+    }
+    if (!isTradeOfferValid(offer)) {
+      _activeTradeOffer = null;
+      _phase = _phaseBeforeTrade;
+      _safeNotify();
+      return false;
+    }
+
+    _executeAcceptedTrade(offer);
+    return true;
+  }
+
+  bool declineActiveTrade({String? customReason}) {
+    if (_isMultiplayer && !_isMultiplayerHost) {
+      if (!canRespondToActiveTrade) return false;
+      _onSendRemoteAction?.call(
+        const RemotePlayerAction(type: 'decline_trade'),
+      );
+      return true;
+    }
+
+    final offer = _activeTradeOffer;
+    if (_phase != TurnPhase.awaitingTradeResponse || offer == null) {
+      return false;
+    }
+
+    final proposer = playerById(offer.proposerId);
+    final recipient = playerById(offer.recipientId);
+    _activeTradeOffer = null;
+    _phase = _phaseBeforeTrade;
+
+    _emitBanner(
+      tag: 'СДЕЛКА ОТКЛОНЕНА',
+      title: '${recipient?.name ?? "Игрок"} отклонил обмен',
+      subtitle: customReason ?? 'Условия не устроили вторую сторону',
+      tone: ConsoleBannerTone.alert,
+    );
+
+    _recordEvent(
+      actor: recipient,
+      category: ChronicleCategory.purchase,
+      title: 'Отказ от сделки с ${proposer?.name ?? ""}',
+      details: customReason ??
+          '${recipient?.name ?? "Участник"} отклонил предложенные условия обмена.',
+      balanceAfter: recipient?.cash,
+    );
+
+    _persistState();
+    _safeNotify();
+    _resumeBotAfterTradeIfNeeded();
+    return true;
+  }
+
+  void cancelActiveTrade() {
+    if (_isMultiplayer && !_isMultiplayerHost) {
+      if (!canCancelActiveTrade) return;
+      _onSendRemoteAction?.call(const RemotePlayerAction(type: 'cancel_trade'));
+      return;
+    }
+    if (_phase != TurnPhase.awaitingTradeResponse) return;
+    _activeTradeOffer = null;
+    _phase = _phaseBeforeTrade;
+    _safeNotify();
+    _resumeBotAfterTradeIfNeeded();
+  }
+
+  void _executeAcceptedTrade(TradeOffer offer) {
+    final proposer = playerById(offer.proposerId)!;
+    final recipient = playerById(offer.recipientId)!;
+
+    final monopoliesBeforeProposer = DistrictGroup.values
+        .where((g) => ownsFullDistrict(proposer.id, g))
+        .toSet();
+    final monopoliesBeforeRecipient = DistrictGroup.values
+        .where((g) => ownsFullDistrict(recipient.id, g))
+        .toSet();
+
+    final updatedProposer = proposer.copyWith(
+      cash: proposer.cash - offer.offeredCash + offer.requestedCash,
+      jailFreeCards: proposer.jailFreeCards -
+          offer.offeredJailCards +
+          offer.requestedJailCards,
+    );
+    final updatedRecipient = recipient.copyWith(
+      cash: recipient.cash + offer.offeredCash - offer.requestedCash,
+      jailFreeCards: recipient.jailFreeCards +
+          offer.offeredJailCards -
+          offer.requestedJailCards,
+    );
+
+    _updatePlayer(updatedProposer);
+    _updatePlayer(updatedRecipient);
+
+    for (final idx in offer.offeredTileIndices) {
+      _properties[idx] =
+          propertyStateOf(idx).copyWith(ownerId: updatedRecipient.id);
+    }
+    for (final idx in offer.requestedTileIndices) {
+      _properties[idx] =
+          propertyStateOf(idx).copyWith(ownerId: updatedProposer.id);
+    }
+
+    _activeTradeOffer = null;
+    _phase = _phaseBeforeTrade;
+
+    final newMonoProposer = DistrictGroup.values
+        .where(
+          (g) =>
+              !monopoliesBeforeProposer.contains(g) &&
+              ownsFullDistrict(updatedProposer.id, g),
+        )
+        .toList();
+    final newMonoRecipient = DistrictGroup.values
+        .where(
+          (g) =>
+              !monopoliesBeforeRecipient.contains(g) &&
+              ownsFullDistrict(updatedRecipient.id, g),
+        )
+        .toList();
+
+    if (newMonoProposer.isNotEmpty || newMonoRecipient.isNotEmpty) {
+      final monoGroup = newMonoProposer.isNotEmpty
+          ? newMonoProposer.first
+          : newMonoRecipient.first;
+      final monoOwner =
+          newMonoProposer.isNotEmpty ? updatedProposer : updatedRecipient;
+      _emitBanner(
+        tag: 'МОНОПОЛИЯ ПО СДЕЛКЕ!',
+        title: '${monoOwner.name} собрал «${monoGroup.title}»',
+        subtitle: 'Сделка между ${updatedProposer.name} и ${updatedRecipient.name}',
+        tone: ConsoleBannerTone.monopoly,
+      );
+    } else {
+      _emitBanner(
+        tag: 'СДЕЛКА ЗАКЛЮЧЕНА!',
+        title: '${updatedProposer.name} ⇄ ${updatedRecipient.name}',
+        subtitle: 'Обмен активами успешно подписан',
+        tone: ConsoleBannerTone.deal,
+      );
+    }
+
+    final summary = _describeTradeSummary(
+      proposerName: updatedProposer.name,
+      recipientName: updatedRecipient.name,
+      offer: offer,
+    );
+
+    _recordEvent(
+      actor: updatedProposer,
+      category: ChronicleCategory.purchase,
+      title: 'Сделка: ${updatedProposer.name} ⇄ ${updatedRecipient.name}',
+      details: summary,
+      balanceAfter: updatedProposer.cash,
+    );
+
+    _persistState();
+    _safeNotify();
+    _resumeBotAfterTradeIfNeeded();
+  }
+
+  String _describeTradeSummary({
+    required String proposerName,
+    required String recipientName,
+    required TradeOffer offer,
+  }) {
+    String sideText(List<int> tileIdxs, int cash, int cards) {
+      final parts = <String>[];
+      if (tileIdxs.isNotEmpty) {
+        parts.add(tileIdxs.map((i) => '«${tiles[i].shortName}»').join(', '));
+      }
+      if (cash > 0) parts.add('$cash ₽');
+      if (cards > 0) parts.add('карт юриста: $cards');
+      return parts.isEmpty ? 'ничего' : parts.join(' + ');
+    }
+
+    final gave = sideText(
+      offer.offeredTileIndices,
+      offer.offeredCash,
+      offer.offeredJailCards,
+    );
+    final got = sideText(
+      offer.requestedTileIndices,
+      offer.requestedCash,
+      offer.requestedJailCards,
+    );
+    return '$proposerName передал [$gave] и получил от $recipientName [$got].';
+  }
+
+  void _scheduleBotTradeResponse(Player bot, TradeOffer offer) {
+    final gen = _sessionGeneration;
+    Future<void>(() async {
+      if (enableAnimations) {
+        await Future<void>.delayed(const Duration(milliseconds: 650));
+      }
+      if (!_isValidSession(gen) ||
+          _phase != TurnPhase.awaitingTradeResponse ||
+          _activeTradeOffer != offer) {
+        return;
+      }
+
+      final evaluation = evaluateTradeForBot(bot.id, offer);
+      if (evaluation.accepted) {
+        acceptActiveTrade();
+      } else {
+        declineActiveTrade(customReason: evaluation.reason);
+      }
+    });
+  }
+
+  /// Strategic trade evaluator for AI opponents.
+  ({bool accepted, String reason}) evaluateTradeForBot(
+    String botId,
+    TradeOffer offer,
+  ) {
+    final bot = playerById(botId);
+    final proposer = playerById(offer.proposerId);
+    if (bot == null || proposer == null) {
+      return (accepted: false, reason: 'Участник недоступен.');
+    }
+
+    // Never leave AI dangerously illiquid after paying cash
+    if (offer.requestedCash > 0 && bot.cash - offer.requestedCash < 60) {
+      return (
+        accepted: false,
+        reason: '${bot.name} не готов отдавать последние оборотные средства.',
+      );
+    }
+
+    var valueReceived = offer.offeredCash + offer.offeredJailCards * 45;
+    var valueGiven = offer.requestedCash + offer.requestedJailCards * 45;
+
+    var completesBotMonopoly = false;
+    var handsProposerMonopoly = false;
+
+    for (final idx in offer.offeredTileIndices) {
+      final tile = tiles[idx];
+      final st = propertyStateOf(idx);
+      final baseVal = st.isMortgaged ? tile.mortgageValue : tile.price;
+      valueReceived += baseVal;
+
+      if (tile.group != null) {
+        final groupTiles = _boardRepository.tilesInGroup(tile.group!);
+        final botWillOwnAll = groupTiles.every(
+          (t) =>
+              propertyStateOf(t.index).ownerId == bot.id ||
+              offer.offeredTileIndices.contains(t.index),
+        );
+        if (botWillOwnAll) {
+          completesBotMonopoly = true;
+          valueReceived += (tile.price * 0.95).round();
+        }
+      } else if (tile.type == TileType.transport) {
+        final botTransports = tiles
+            .where(
+              (t) =>
+                  t.type == TileType.transport &&
+                  propertyStateOf(t.index).ownerId == bot.id,
+            )
+            .length;
+        if (botTransports > 0) {
+          valueReceived += 35 * botTransports;
+        }
+      }
+    }
+
+    for (final idx in offer.requestedTileIndices) {
+      final tile = tiles[idx];
+      final st = propertyStateOf(idx);
+      final baseVal = st.isMortgaged ? tile.mortgageValue : tile.price;
+      valueGiven += baseVal;
+
+      if (tile.group != null) {
+        // Breaking AI's existing full monopoly is heavily penalized
+        if (ownsFullDistrict(bot.id, tile.group!)) {
+          return (
+            accepted: false,
+            reason:
+                '${bot.name} не намерен разрушать свой собранный квартал «${tile.group!.title}».',
+          );
+        }
+
+        final groupTiles = _boardRepository.tilesInGroup(tile.group!);
+        final proposerWillOwnAll = groupTiles.every(
+          (t) =>
+              propertyStateOf(t.index).ownerId == proposer.id ||
+              offer.requestedTileIndices.contains(t.index),
+        );
+        if (proposerWillOwnAll) {
+          handsProposerMonopoly = true;
+          // Demand substantial strategic premium unless AI also completes a monopoly
+          valueGiven += completesBotMonopoly
+              ? (tile.price * 0.45).round()
+              : (tile.price * 1.15).round();
+        } else {
+          final botOwnedInGroup = groupTiles
+              .where((t) => propertyStateOf(t.index).ownerId == bot.id)
+              .length;
+          if (botOwnedInGroup >= 2) {
+            valueGiven += (tile.price * 0.40).round();
+          }
+        }
+      }
+    }
+
+    final netScore = valueReceived - valueGiven;
+    if (netScore >= -5) {
+      return (accepted: true, reason: 'Выгодное сотрудничество!');
+    }
+
+    if (handsProposerMonopoly && !completesBotMonopoly) {
+      return (
+        accepted: false,
+        reason:
+            'Этот объект даёт вам полную монополию квартала — ${bot.name} ждёт более щедрой доплаты или встречного участка.',
+      );
+    }
+
+    return (
+      accepted: false,
+      reason:
+          '${bot.name} считает предложение неравноценным (не хватает около ${-netScore} ₽ выгоды).',
+    );
+  }
+
+  void _resumeBotAfterTradeIfNeeded() {
+    final actor = currentPlayer;
+    if (actor == null || !actor.isBot) return;
+    if (_phase == TurnPhase.waitingForRoll) {
+      _scheduleBotIfNeeded();
+    } else if (_phase == TurnPhase.readyToEndTurn) {
+      _scheduleBotEndTurn();
+    }
+  }
+
+  void _emitBanner({
+    required String tag,
+    required String title,
+    required String subtitle,
+    required ConsoleBannerTone tone,
+  }) {
+    _bannerSeq++;
+    _latestBanner = ConsoleBannerEvent(
+      seq: _bannerSeq,
+      tag: tag,
+      title: title,
+      subtitle: subtitle,
+      tone: tone,
+    );
   }
 
   void _applyCharge(Player debtor, int amount, {required String? creditorId}) {
@@ -1959,6 +2938,8 @@ class GameViewModel extends ChangeNotifier {
     _consecutiveDoubles = 0;
     _extraRollGranted = false;
     _activeEventCard = null;
+    _auctionState = null;
+    _activeTradeOffer = null;
     _pendingCreditorId = null;
     _phase = TurnPhase.waitingForRoll;
     _selectedTileIndex = currentPlayer?.position ?? 0;
@@ -2040,6 +3021,13 @@ class GameViewModel extends ChangeNotifier {
     final gen = _sessionGeneration;
     Future<void>(() async {
       _performBotManagement();
+      if (enableAnimations &&
+          _phase == TurnPhase.readyToEndTurn &&
+          _tryBotProposeSmartTrade()) {
+        // Wait for recipient (human or AI) to accept/decline;
+        // _resumeBotAfterTradeIfNeeded() will re-enter _scheduleBotEndTurn().
+        return;
+      }
       if (enableAnimations) {
         await Future<void>.delayed(const Duration(milliseconds: 950));
       }
@@ -2047,6 +3035,89 @@ class GameViewModel extends ChangeNotifier {
         endTurn();
       }
     });
+  }
+
+  /// Occasionally lets an AI bot propose a fair monopoly-completing deal
+  /// (cash buyout at 150% face price or mutual tile swap), just like Switch AI.
+  bool _tryBotProposeSmartTrade() {
+    final bot = currentPlayer;
+    if (bot == null || !bot.isBot || bot.isBankrupt || bot.inJail) return false;
+    if (_turnNumber < 3) return false;
+    final lastAttempt = _lastBotTradeTurnByPlayer[bot.id] ?? -10;
+    if (_turnNumber - lastAttempt < 3) return false;
+
+    final botTradable = tradablePropertiesOf(bot.id).map((t) => t.index).toSet();
+
+    for (final group in DistrictGroup.values) {
+      final groupTiles = _boardRepository.tilesInGroup(group);
+      final ownedByBot = groupTiles
+          .where((t) => propertyStateOf(t.index).ownerId == bot.id)
+          .toList();
+      if (ownedByBot.length != groupTiles.length - 1) continue;
+
+      final missingTile = groupTiles.firstWhere(
+        (t) => propertyStateOf(t.index).ownerId != bot.id,
+      );
+      final targetOwnerId = propertyStateOf(missingTile.index).ownerId;
+      if (targetOwnerId == null) continue;
+      final targetOwner = playerById(targetOwnerId);
+      if (targetOwner == null || targetOwner.isBankrupt) continue;
+
+      final targetTradable =
+          tradablePropertiesOf(targetOwner.id).map((t) => t.index).toSet();
+      if (!targetTradable.contains(missingTile.index)) continue;
+
+      // Option 1: Mutual swap if bot holds a single spare tile from a district
+      // where targetOwner already owns at least 1 tile (and bot owns only 1).
+      int? spareSwapTileIdx;
+      for (final candidateIdx in botTradable) {
+        final cand = tiles[candidateIdx];
+        if (cand.group == null || cand.group == group) continue;
+        final cgTiles = _boardRepository.tilesInGroup(cand.group!);
+        final botInCg = cgTiles
+            .where((t) => propertyStateOf(t.index).ownerId == bot.id)
+            .length;
+        final targetInCg = cgTiles
+            .where((t) => propertyStateOf(t.index).ownerId == targetOwner.id)
+            .length;
+        if (botInCg == 1 && targetInCg >= 1) {
+          spareSwapTileIdx = candidateIdx;
+          break;
+        }
+      }
+
+      TradeOffer? candidateOffer;
+      if (spareSwapTileIdx != null) {
+        final swapTile = tiles[spareSwapTileIdx];
+        final diff = missingTile.price - swapTile.price;
+        final cashTopUp = diff > 0 ? min(bot.cash - 120, diff + 30) : 0;
+        if (cashTopUp >= 0) {
+          candidateOffer = TradeOffer(
+            proposerId: bot.id,
+            recipientId: targetOwner.id,
+            offeredTileIndices: <int>[spareSwapTileIdx],
+            requestedTileIndices: <int>[missingTile.index],
+            offeredCash: max(0, cashTopUp),
+          );
+        }
+      } else {
+        final generousCash = (missingTile.price * 1.5).round();
+        if (bot.cash >= generousCash + 220) {
+          candidateOffer = TradeOffer(
+            proposerId: bot.id,
+            recipientId: targetOwner.id,
+            requestedTileIndices: <int>[missingTile.index],
+            offeredCash: generousCash,
+          );
+        }
+      }
+
+      if (candidateOffer != null && isTradeOfferValid(candidateOffer)) {
+        _lastBotTradeTurnByPlayer[bot.id] = _turnNumber;
+        return proposeTrade(candidateOffer);
+      }
+    }
+    return false;
   }
 
   void _updatePlayer(Player updated) {

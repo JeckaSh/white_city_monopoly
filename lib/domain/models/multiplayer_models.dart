@@ -76,20 +76,28 @@ class RemotePlayerAction {
   const RemotePlayerAction({
     required this.type,
     this.tileIndex,
+    this.amount,
+    this.payload,
   });
 
   factory RemotePlayerAction.fromJson(Map<String, dynamic> json) {
     return RemotePlayerAction(
       type: (json['action'] as String?) ?? '',
       tileIndex: json['tileIndex'] as int?,
+      amount: json['amount'] as int?,
+      payload: json['payload'] as Map<String, dynamic>?,
     );
   }
 
   final String type;
   final int? tileIndex;
+  final int? amount;
+  final Map<String, dynamic>? payload;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'action': type,
         if (tileIndex != null) 'tileIndex': tileIndex,
+        if (amount != null) 'amount': amount,
+        if (payload != null) 'payload': payload,
       };
 }
