@@ -55,7 +55,7 @@ class ChronicleEntry {
   final String? actorName;
   final int? actorColorValue;
 
-  /// Human-readable financial delta, e.g. "-120 ₽", "+200 ₽", "-50 ₽ → ИИ".
+  /// Human-readable financial delta, e.g. "-120 млн", "+200 млн", "-50 млн → ИИ".
   final String? amountBadge;
   final bool? isPositiveAmount;
   final int? balanceAfter;

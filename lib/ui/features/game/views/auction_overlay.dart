@@ -153,7 +153,7 @@ class AuctionOverlayCard extends StatelessWidget {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              baseBid > 0 ? '$baseBid ₽' : 'От 10 ₽',
+                              baseBid > 0 ? '$baseBid млн' : 'От 10 млн',
                               style: const TextStyle(
                                 color: Color(0xFFFBBF24),
                                 fontSize: 24,
@@ -233,7 +233,7 @@ class AuctionOverlayCard extends StatelessWidget {
                 const SizedBox(height: 14),
                 if (canBidNow && activeBidder != null) ...<Widget>[
                   Text(
-                    'Ваш ход на торгах: ${activeBidder.name} (баланс: ${activeBidder.cash} ₽)',
+                    'Ваш ход на торгах: ${activeBidder.name} (баланс: ${activeBidder.cash} млн)',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: AppTheme.goldLight,
@@ -265,14 +265,14 @@ class AuctionOverlayCard extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               children: <Widget>[
                                 Text(
-                                  '+$step ₽',
+                                  '+$step млн',
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w900,
                                     fontSize: 14,
                                   ),
                                 ),
                                 Text(
-                                  '${baseBid <= 0 ? step : baseBid + step} ₽',
+                                  '${baseBid <= 0 ? step : baseBid + step} млн',
                                   style: const TextStyle(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w700,
@@ -332,9 +332,9 @@ class AuctionOverlayCard extends StatelessWidget {
 
   String _deedSubtitle(BoardTile tile) {
     if (tile.type == TileType.street && tile.rents.isNotEmpty) {
-      return 'Госцена: ${tile.price} ₽ • Базовая аренда: ${tile.rents.first} ₽ (монополия ${tile.rents.first * 2} ₽)';
+      return 'Госцена: ${tile.price} млн • Базовая аренда: ${tile.rents.first} млн (монополия ${tile.rents.first * 2} млн)';
     }
-    return 'Госцена: ${tile.price} ₽ • Залог: ${tile.mortgageValue} ₽';
+    return 'Госцена: ${tile.price} млн • Залог: ${tile.mortgageValue} млн';
   }
 
   Widget _buildBidderBadge({
@@ -373,7 +373,7 @@ class AuctionOverlayCard extends StatelessWidget {
           ),
           const SizedBox(width: 5),
           Text(
-            isPassed ? '${player.name} (пас)' : '${player.name} • ${player.cash} ₽',
+            isPassed ? '${player.name} (пас)' : '${player.name} • ${player.cash} млн',
             style: TextStyle(
               fontSize: 11,
               fontWeight: isCurrent ? FontWeight.w800 : FontWeight.w600,

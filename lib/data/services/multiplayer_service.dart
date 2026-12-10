@@ -24,11 +24,15 @@ class MultiplayerService extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  static const int maxSupportedPlayers = 6;
+
   static const List<int> _palette = <int>[
     0xFFE53935,
     0xFF1E88E5,
     0xFF43A047,
     0xFFFB8C00,
+    0xFF8E24AA,
+    0xFF00ACC1,
   ];
 
   static const List<String> _botNames = <String>[
@@ -36,6 +40,8 @@ class MultiplayerService extends ChangeNotifier with WidgetsBindingObserver {
     'Логист с Обши',
     'Фермер Тверской',
     'Инвестор Центра',
+    'Ритейлер Советской',
+    'Технопарк Нача',
   ];
 
   final RoomTransportFactory _transportFactory;
@@ -70,8 +76,21 @@ class MultiplayerService extends ChangeNotifier with WidgetsBindingObserver {
   List<LobbySlot> _slots = <LobbySlot>[];
   List<LobbySlot> get slots => List<LobbySlot>.unmodifiable(_slots);
 
+  static const String defaultInactivityKickMessage =
+      'Вы были исключены из сетевой игры за отсутствие активности в течение 60 секунд. Управление передано ИИ.';
+
   String? _errorMessage;
   String? get errorMessage => _errorMessage;
+
+  String? _kickedNoticeMessage;
+  String? get kickedNoticeMessage => _kickedNoticeMessage;
+
+  void clearKickedNotice() {
+    if (_kickedNoticeMessage != null) {
+      _kickedNoticeMessage = null;
+      _safeNotify();
+    }
+  }
 
   bool get isTransportConnected => _transport?.isConnected ?? false;
   int get connectedRelayCount => _transport?.connectedRelayCount ?? 0;
@@ -186,7 +205,7 @@ class MultiplayerService extends ChangeNotifier with WidgetsBindingObserver {
     _status = MultiplayerStatus.connecting;
     _isHost = true;
     _roomCode = code;
-    _maxPlayers = initialMaxPlayers.clamp(2, 4);
+    _maxPlayers = initialMaxPlayers.clamp(2, maxSupportedPlayers);
     _errorMessage = null;
     _safeNotify();
 
@@ -317,7 +336,7 @@ class MultiplayerService extends ChangeNotifier with WidgetsBindingObserver {
 
   void setMaxPlayers(int value) {
     if (!_isHost || _status != MultiplayerStatus.inLobby) return;
-    final clamped = value.clamp(2, 4);
+    final clamped = value.clamp(2, maxSupportedPlayers);
     if (_maxPlayers == clamped) return;
     _maxPlayers = clamped;
 
@@ -461,6 +480,7 @@ class MultiplayerService extends ChangeNotifier with WidgetsBindingObserver {
       roomCode: _roomCode!,
       localPlayerId: myPlayerId,
       onBroadcastSnapshot: _broadcastGameSnapshot,
+      onPlayerInactivityTimeout: _handleInactivityKickOnHost,
     );
 
     final initialSnapshot = vm.exportMultiplayerSnapshot();
@@ -659,7 +679,8 @@ class MultiplayerService extends ChangeNotifier with WidgetsBindingObserver {
         final amInRoom = parsedSlots.any((s) => s.peerId == peerId);
         if (!amInRoom) return;
 
-        _maxPlayers = ((msg['maxPlayers'] as int?) ?? 4).clamp(2, 4);
+        _maxPlayers =
+            ((msg['maxPlayers'] as int?) ?? 4).clamp(2, maxSupportedPlayers);
         _slots = parsedSlots;
         _status = MultiplayerStatus.inLobby;
         if (_joinCompleter != null && !_joinCompleter!.isCompleted) {
@@ -702,6 +723,48 @@ class MultiplayerService extends ChangeNotifier with WidgetsBindingObserver {
           _safeNotify();
         });
 
+      case 'player_kicked':
+        final targetPeer = msg['targetPeerId'] as String?;
+        final targetPlayer = msg['playerId'] as String?;
+        final myLocalPid = _attachedViewModel?.localPlayerId;
+        if (targetPeer != peerId &&
+            (targetPlayer == null || targetPlayer != myLocalPid)) {
+          return;
+        }
+        final reason =
+            (msg['reason'] as String?) ?? defaultInactivityKickMessage;
+        _ejectLocalPlayerFromMatch(reason);
+
+      case 'host_migrated':
+        final newHostPeer = msg['newHostPeerId'] as String?;
+        final snapshot = msg['snapshot'] as Map<String, dynamic>?;
+        final rawMap = (msg['peerToPlayerId'] as Map<String, dynamic>? ??
+            <String, dynamic>{});
+        if (newHostPeer == null || snapshot == null) return;
+
+        if (!rawMap.containsKey(peerId)) {
+          _ejectLocalPlayerFromMatch(defaultInactivityKickMessage);
+          return;
+        }
+
+        if (newHostPeer == peerId) {
+          _isHost = true;
+          _status = MultiplayerStatus.inMatch;
+          _peerToPlayerId
+            ..clear()
+            ..addAll(
+              rawMap.map((k, v) => MapEntry(k, v.toString())),
+            );
+          _attachedViewModel?.promoteClientToMultiplayerHost(
+            snapshot: snapshot,
+            onBroadcastSnapshot: _broadcastGameSnapshot,
+            onPlayerInactivityTimeout: _handleInactivityKickOnHost,
+          );
+          _safeNotify();
+        } else {
+          _attachedViewModel?.applyMultiplayerSnapshot(snapshot);
+        }
+
       case 'match_started':
         final rawMap = (msg['peerToPlayerId'] as Map<String, dynamic>? ??
             <String, dynamic>{});
@@ -723,12 +786,11 @@ class MultiplayerService extends ChangeNotifier with WidgetsBindingObserver {
       case 'game_snapshot':
         final snapshot = msg['snapshot'] as Map<String, dynamic>?;
         if (snapshot == null) return;
+        final rawMap = msg['peerToPlayerId'] as Map<String, dynamic>?;
         if (_status != MultiplayerStatus.inMatch) {
           // In case match_started was missed during brief mobile tab switch,
           // recover directly from game_snapshot's peerToPlayerId map!
-          final rawMap = (msg['peerToPlayerId'] as Map<String, dynamic>? ??
-              <String, dynamic>{});
-          final myPid = rawMap[peerId] as String?;
+          final myPid = rawMap?[peerId] as String?;
           if (myPid != null) {
             _status = MultiplayerStatus.inMatch;
             if (_joinCompleter != null && !_joinCompleter!.isCompleted) {
@@ -744,8 +806,109 @@ class MultiplayerService extends ChangeNotifier with WidgetsBindingObserver {
           }
           return;
         }
+        // If Host removed our peerId from active human peers (e.g. AFK kick), eject cleanly
+        if (rawMap != null && !rawMap.containsKey(peerId)) {
+          _ejectLocalPlayerFromMatch(defaultInactivityKickMessage);
+          return;
+        }
         _attachedViewModel?.applyMultiplayerSnapshot(snapshot);
     }
+  }
+
+  Future<void> _handleInactivityKickOnHost(String timedOutPlayerId) async {
+    if (!_isHost || _status != MultiplayerStatus.inMatch) return;
+    final vm = _attachedViewModel;
+    if (vm == null) return;
+
+    // Case 1: A remote Guest exceeded 60s of inactivity
+    if (timedOutPlayerId != vm.localPlayerId) {
+      String? kickedPeerId;
+      for (final entry in _peerToPlayerId.entries) {
+        if (entry.value == timedOutPlayerId) {
+          kickedPeerId = entry.key;
+          break;
+        }
+      }
+      if (kickedPeerId != null) {
+        _peerToPlayerId.remove(kickedPeerId);
+      }
+
+      _transport?.send(<String, dynamic>{
+        'type': 'player_kicked',
+        'senderPeerId': peerId,
+        'targetPeerId': kickedPeerId,
+        'playerId': timedOutPlayerId,
+        'reason': defaultInactivityKickMessage,
+      });
+
+      vm.convertDisconnectedPlayerToBot(
+        timedOutPlayerId,
+        isInactivityKick: true,
+      );
+      return;
+    }
+
+    // Case 2: The Host themselves exceeded 60s of inactivity
+    _peerToPlayerId.remove(peerId);
+
+    if (_peerToPlayerId.isNotEmpty) {
+      // Hand over Host authority to the next connected human player so the match continues!
+      final newHostPeerId = _peerToPlayerId.keys.first;
+      vm.convertDisconnectedPlayerToBot(
+        timedOutPlayerId,
+        isInactivityKick: true,
+        scheduleBotActions: false,
+      );
+      final migratedSnapshot = vm.exportMultiplayerSnapshot();
+      _transport?.send(
+        <String, dynamic>{
+          'type': 'host_migrated',
+          'senderPeerId': peerId,
+          'newHostPeerId': newHostPeerId,
+          'kickedPlayerId': timedOutPlayerId,
+          'peerToPlayerId': Map<String, String>.of(_peerToPlayerId),
+          'snapshot': migratedSnapshot,
+        },
+        retain: true,
+      );
+      await _ejectLocalPlayerFromMatch(defaultInactivityKickMessage);
+    } else {
+      // No other humans remain in the room — close room and eject AFK host
+      if (_transport != null && _transport!.isConnected) {
+        _transport!.send(
+          <String, dynamic>{
+            'type': 'host_closed',
+            'senderPeerId': peerId,
+          },
+          clearRetained: true,
+        );
+      }
+      await _ejectLocalPlayerFromMatch(defaultInactivityKickMessage);
+    }
+  }
+
+  Future<void> _ejectLocalPlayerFromMatch(String reason) async {
+    _lobbyHeartbeatTimer?.cancel();
+    _lobbyHeartbeatTimer = null;
+
+    await _cleanupTransport();
+
+    _isHost = false;
+    _roomCode = null;
+    _slots = <LobbySlot>[];
+    _peerToPlayerId.clear();
+    _sawRecentHostRoomActivity = false;
+    _lastRelayCount = 0;
+
+    final vm = _attachedViewModel;
+    if (vm != null && vm.phase != TurnPhase.setup) {
+      await vm.returnToSetup();
+    }
+
+    _status = MultiplayerStatus.error;
+    _errorMessage = reason;
+    _kickedNoticeMessage = reason;
+    _safeNotify();
   }
 
   void _applyTokenChange(String targetPeerId, TokenKind desiredToken) {

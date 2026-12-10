@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../domain/models/board_tile.dart';
 import '../../../core/app_theme.dart';
+import '../../../core/widgets/game_ui_kit.dart';
 import '../view_models/game_view_model.dart';
 
 void showTileDetailsSheet(
@@ -101,7 +102,7 @@ class TileDetailsContent extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
-                    'Стоимость: ${tile.price} ₽ • Залог: ${tile.mortgageValue} ₽',
+                    'Стоимость: ${tile.price} млн • Залог: ${tile.mortgageValue} млн',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 12.5,
@@ -150,32 +151,38 @@ class TileDetailsContent extends StatelessWidget {
               runSpacing: 8,
               children: <Widget>[
                 if (canBuild)
-                  FilledButton.icon(
+                  GameActionButton(
+                    label: state.level == 4
+                        ? 'Бизнес-центр (-${tile.houseCost} млн)'
+                        : 'Филиал (-${tile.houseCost} млн)',
+                    icon: Icons.domain_add_rounded,
+                    variant: GameButtonVariant.emerald,
+                    compact: true,
                     onPressed: () => viewModel.buildStructure(tileIndex),
-                    icon: const Icon(Icons.domain_add_rounded, size: 18),
-                    label: Text(
-                      state.level == 4
-                          ? 'Бизнес-центр (-${tile.houseCost} ₽)'
-                          : 'Филиал (-${tile.houseCost} ₽)',
-                    ),
                   ),
                 if (canSell)
-                  OutlinedButton.icon(
+                  GameActionButton(
+                    label: 'Продать (+${tile.houseCost ~/ 2} млн)',
+                    icon: Icons.sell_outlined,
+                    variant: GameButtonVariant.secondary,
+                    compact: true,
                     onPressed: () => viewModel.sellStructure(tileIndex),
-                    icon: const Icon(Icons.sell_outlined, size: 18),
-                    label: Text('Продать (+${tile.houseCost ~/ 2} ₽)'),
                   ),
                 if (canMortgage)
-                  OutlinedButton.icon(
+                  GameActionButton(
+                    label: 'Заложить (+${tile.mortgageValue} млн)',
+                    icon: Icons.lock_outline_rounded,
+                    variant: GameButtonVariant.amber,
+                    compact: true,
                     onPressed: () => viewModel.mortgageProperty(tileIndex),
-                    icon: const Icon(Icons.lock_outline_rounded, size: 18),
-                    label: Text('Заложить (+${tile.mortgageValue} ₽)'),
                   ),
                 if (canUnmortgage)
-                  FilledButton.icon(
+                  GameActionButton(
+                    label: 'Выкупить (-${tile.unmortgageCost} млн)',
+                    icon: Icons.lock_open_rounded,
+                    variant: GameButtonVariant.primary,
+                    compact: true,
                     onPressed: () => viewModel.unmortgageProperty(tileIndex),
-                    icon: const Icon(Icons.lock_open_rounded, size: 18),
-                    label: Text('Выкупить (-${tile.unmortgageCost} ₽)'),
                   ),
               ],
             ),
@@ -279,8 +286,8 @@ class TileDetailsContent extends StatelessWidget {
                     ),
                     Text(
                       i == 0
-                          ? '${tile.rents[i]} / ${tile.rents[i] * 2} ₽'
-                          : '${tile.rents[i]} ₽',
+                          ? '${tile.rents[i]} / ${tile.rents[i] * 2} млн'
+                          : '${tile.rents[i]} млн',
                       style: TextStyle(
                         fontSize: 12.5,
                         color: state.level == i
@@ -301,7 +308,7 @@ class TileDetailsContent extends StatelessWidget {
                   style: TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
                 ),
                 Text(
-                  '${tile.houseCost} ₽',
+                  '${tile.houseCost} млн',
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
@@ -341,7 +348,7 @@ class TileDetailsContent extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
         ),
         child: const Text(
-          'Тариф за транспортные узлы Белого: 1 узел — 25 ₽ • 2 узла — 50 ₽ • 3 узла — 100 ₽ • все 4 узла — 200 ₽.',
+          'Тариф за транспортные узлы Белого: 1 узел — 25 млн • 2 узла — 50 млн • 3 узла — 100 млн • все 4 узла — 200 млн.',
           style: TextStyle(fontSize: 12.5, color: AppTheme.mutedText),
         ),
       );

@@ -11,7 +11,7 @@ class BelyBoardRepository {
       shortName: 'СТАРТ',
       type: TileType.start,
       historyNote:
-          'Стелла на въезде в современный Белый — административный центр Бельского муниципального округа на юге Тверской области. Получите 200 ₽ за каждый завершённый круг.',
+          'Стелла на въезде в современный Белый — административный центр Бельского муниципального округа на юге Тверской области. Получите 200 млн за каждый завершённый круг.',
     ),
     BoardTile(
       index: 1,
@@ -48,7 +48,7 @@ class BelyBoardRepository {
     BoardTile(
       index: 4,
       name: 'Налог на бизнес',
-      shortName: 'Налог 200 ₽',
+      shortName: 'Налог 200 млн',
       type: TileType.tax,
       taxAmount: 200,
       historyNote:
@@ -328,7 +328,7 @@ class BelyBoardRepository {
       shortName: 'ПАТРУЛЬ ДПС',
       type: TileType.goToJail,
       historyNote:
-          'Нарушение регламента и ПДД! Немедленно проследуйте в Отдел полиции без получения 200 ₽ за круг.',
+          'Нарушение регламента и ПДД! Немедленно проследуйте в Отдел полиции без получения 200 млн за круг.',
     ),
     BoardTile(
       index: 31,
@@ -407,7 +407,7 @@ class BelyBoardRepository {
     BoardTile(
       index: 38,
       name: 'Сбор на благоустройство',
-      shortName: 'Сбор 100 ₽',
+      shortName: 'Сбор 100 млн',
       type: TileType.tax,
       taxAmount: 100,
       historyNote:
@@ -451,7 +451,7 @@ class BelyBoardRepository {
       deck: DeckType.chance,
       title: 'Новый бизнес-квартал с нуля',
       description:
-          'Вернитесь к началу маршрута «Въезд в Белый (Старт)» и получите оборотные 200 ₽.',
+          'Вернитесь к началу маршрута «Въезд в Белый (Старт)» и получите оборотные 200 млн.',
       effectType: EventEffectType.moveToTile,
       targetTile: 0,
     ),
@@ -460,7 +460,7 @@ class BelyBoardRepository {
       deck: DeckType.chance,
       title: 'Ночь музеев на ул. Ленина',
       description:
-          'Отправляйтесь в «Краеведческий музей». Если пройдёте Старт — получите 200 ₽.',
+          'Отправляйтесь в «Краеведческий музей». Если пройдёте Старт — получите 200 млн.',
       effectType: EventEffectType.moveToTile,
       targetTile: 24,
     ),
@@ -469,7 +469,7 @@ class BelyBoardRepository {
       deck: DeckType.chance,
       title: 'Логистика через Обшу',
       description:
-          'Перейдите на «Мост Патона через Обшу». Если пройдёте Старт — получите 200 ₽.',
+          'Перейдите на «Мост Патона через Обшу». Если пройдёте Старт — получите 200 млн.',
       effectType: EventEffectType.moveToTile,
       targetTile: 15,
     ),
@@ -487,7 +487,7 @@ class BelyBoardRepository {
       deck: DeckType.chance,
       title: 'Крупный контракт на эко-брус',
       description:
-          'Деревообрабатывающее производство Белого закрыло выгодную поставку. Получите 150 ₽.',
+          'Деревообрабатывающее производство Белого закрыло выгодную поставку. Получите 150 млн.',
       effectType: EventEffectType.cashDelta,
       amount: 150,
     ),
@@ -496,7 +496,7 @@ class BelyBoardRepository {
       deck: DeckType.chance,
       title: 'Региональный грант на туризм',
       description:
-          'Субсидия Тверской области на развитие гостевого маршрута в г. Белый: +100 ₽.',
+          'Субсидия Тверской области на развитие гостевого маршрута в г. Белый: +100 млн.',
       effectType: EventEffectType.cashDelta,
       amount: 100,
     ),
@@ -505,7 +505,7 @@ class BelyBoardRepository {
       deck: DeckType.chance,
       title: 'Штраф с камеры фиксации',
       description:
-          'Оплатите 40 ₽ за нарушение правил парковки коммерческого транспорта в центре.',
+          'Оплатите 40 млн за нарушение правил парковки коммерческого транспорта в центре.',
       effectType: EventEffectType.cashDelta,
       amount: -40,
     ),
@@ -514,7 +514,7 @@ class BelyBoardRepository {
       deck: DeckType.chance,
       title: 'Модернизация дизайн-кода вывесок',
       description:
-          'Обновите фасады коммерческих объектов: 25 ₽ за каждый филиал и 100 ₽ за каждый бизнес-центр.',
+          'Обновите фасады коммерческих объектов: 25 млн за каждый филиал и 100 млн за каждый бизнес-центр.',
       effectType: EventEffectType.repairs,
       amount: 25,
       secondaryAmount: 100,
@@ -543,7 +543,7 @@ class BelyBoardRepository {
       deck: DeckType.chest,
       title: 'Грант «Предприниматель Тверской области»',
       description:
-          'Ваш проект победил в конкурсе развития малого бизнеса г. Белый. Получите 200 ₽.',
+          'Ваш проект победил в конкурсе развития малого бизнеса г. Белый. Получите 200 млн.',
       effectType: EventEffectType.cashDelta,
       amount: 200,
     ),
@@ -552,7 +552,7 @@ class BelyBoardRepository {
       deck: DeckType.chest,
       title: 'Рекордная выручка на выходных',
       description:
-          'Высокий спрос в торговых точках и онлайн-доставке принёс вам +120 ₽.',
+          'Высокий спрос в торговых точках и онлайн-доставке принёс вам +120 млн.',
       effectType: EventEffectType.cashDelta,
       amount: 120,
     ),
@@ -561,7 +561,7 @@ class BelyBoardRepository {
       deck: DeckType.chest,
       title: 'Фермерский маркет «Дары Белого»',
       description:
-          'Продажа крафтового мёда, ягод и эко-продуктов округа принесла 80 ₽ чистой прибыли.',
+          'Продажа крафтового мёда, ягод и эко-продуктов округа принесла 80 млн чистой прибыли.',
       effectType: EventEffectType.cashDelta,
       amount: 80,
     ),
@@ -570,7 +570,7 @@ class BelyBoardRepository {
       deck: DeckType.chest,
       title: 'Фестиваль «День города Белый»!',
       description:
-          'Вы выступили генеральным партнёром городского фестиваля — каждый соперник переводит вам по 30 ₽ за билеты и стенды.',
+          'Вы выступили генеральным партнёром городского фестиваля — каждый соперник переводит вам по 30 млн за билеты и стенды.',
       effectType: EventEffectType.collectFromEachPlayer,
       amount: 30,
     ),
@@ -578,7 +578,7 @@ class BelyBoardRepository {
       id: 'cc_5',
       deck: DeckType.chest,
       title: 'Налоговый кэшбэк и вычет',
-      description: 'ФНС вернула переплату по декларации вашего бизнеса: +50 ₽.',
+      description: 'ФНС вернула переплату по декларации вашего бизнеса: +50 млн.',
       effectType: EventEffectType.cashDelta,
       amount: 50,
     ),
@@ -587,7 +587,7 @@ class BelyBoardRepository {
       deck: DeckType.chest,
       title: 'Спонсорство школьного IT-класса',
       description:
-          'Инвестируйте 50 ₽ в закупку ноутбуков и робототехники для школы г. Белый.',
+          'Инвестируйте 50 млн в закупку ноутбуков и робототехники для школы г. Белый.',
       effectType: EventEffectType.cashDelta,
       amount: -50,
     ),
@@ -596,7 +596,7 @@ class BelyBoardRepository {
       deck: DeckType.chest,
       title: 'Освещение набережной Обши',
       description:
-          'Перечислите 75 ₽ на установку современных LED-фонарей и скамеек у реки.',
+          'Перечислите 75 млн на установку современных LED-фонарей и скамеек у реки.',
       effectType: EventEffectType.cashDelta,
       amount: -75,
     ),
@@ -605,7 +605,7 @@ class BelyBoardRepository {
       deck: DeckType.chest,
       title: 'Подготовка к отопительному сезону',
       description:
-          'Сервисное обслуживание инженерных систем: 40 ₽ за каждый филиал и 115 ₽ за каждый бизнес-центр.',
+          'Сервисное обслуживание инженерных систем: 40 млн за каждый филиал и 115 млн за каждый бизнес-центр.',
       effectType: EventEffectType.repairs,
       amount: 40,
       secondaryAmount: 115,
@@ -630,7 +630,7 @@ class BelyBoardRepository {
       id: 'cc_11',
       deck: DeckType.chest,
       title: 'Зелёная волна по главной улице',
-      description: 'Промчитесь ко «Въезду в Белый» и получите 200 ₽.',
+      description: 'Промчитесь ко «Въезду в Белый» и получите 200 млн.',
       effectType: EventEffectType.moveToTile,
       targetTile: 0,
     ),

@@ -210,7 +210,7 @@ class _TradeBuilderSheetBodyState extends State<_TradeBuilderSheetBody> {
                           color: Colors.white,
                         ),
                       ),
-                      label: Text('${p.name} (${p.cash} ₽)'),
+                      label: Text('${p.name} (${p.cash} млн)'),
                       selected: selected,
                       onSelected: (_) => _selectPartner(p.id),
                     );
@@ -227,14 +227,14 @@ class _TradeBuilderSheetBodyState extends State<_TradeBuilderSheetBody> {
                       value: 0,
                       icon: const Icon(Icons.upload_rounded, size: 17),
                       label: Text(
-                        'Вы отдаёте (${_offeredTiles.length}${_offeredCash > 0 ? " + $_offeredCash ₽" : ""})',
+                        'Вы отдаёте (${_offeredTiles.length}${_offeredCash > 0 ? " + $_offeredCash млн" : ""})',
                       ),
                     ),
                     ButtonSegment<int>(
                       value: 1,
                       icon: const Icon(Icons.download_rounded, size: 17),
                       label: Text(
-                        'Вы просите (${_requestedTiles.length}${_requestedCash > 0 ? " + $_requestedCash ₽" : ""})',
+                        'Вы просите (${_requestedTiles.length}${_requestedCash > 0 ? " + $_requestedCash млн" : ""})',
                       ),
                     ),
                   ],
@@ -379,7 +379,7 @@ class _TradeBuilderSheetBodyState extends State<_TradeBuilderSheetBody> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
                   Text(
-                    'Доплата деньгами (доступно ${owner.cash} ₽)',
+                    'Доплата деньгами (доступно ${owner.cash} млн)',
                     style: const TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
@@ -387,7 +387,7 @@ class _TradeBuilderSheetBodyState extends State<_TradeBuilderSheetBody> {
                     ),
                   ),
                   Text(
-                    '$clampedCash ₽',
+                    '$clampedCash млн',
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w900,
@@ -409,24 +409,24 @@ class _TradeBuilderSheetBodyState extends State<_TradeBuilderSheetBody> {
                   children: <Widget>[
                     ActionChip(
                       visualDensity: VisualDensity.compact,
-                      label: const Text('0 ₽'),
+                      label: const Text('0 млн'),
                       onPressed: () => onCashChanged(0),
                     ),
                     ActionChip(
                       visualDensity: VisualDensity.compact,
-                      label: const Text('-50 ₽'),
+                      label: const Text('-50 млн'),
                       onPressed: () =>
                           onCashChanged((clampedCash - 50).clamp(0, maxCash)),
                     ),
                     ActionChip(
                       visualDensity: VisualDensity.compact,
-                      label: const Text('+50 ₽'),
+                      label: const Text('+50 млн'),
                       onPressed: () =>
                           onCashChanged((clampedCash + 50).clamp(0, maxCash)),
                     ),
                     ActionChip(
                       visualDensity: VisualDensity.compact,
-                      label: const Text('+100 ₽'),
+                      label: const Text('+100 млн'),
                       onPressed: () =>
                           onCashChanged((clampedCash + 100).clamp(0, maxCash)),
                     ),
@@ -583,7 +583,7 @@ class _TradeBuilderSheetBodyState extends State<_TradeBuilderSheetBody> {
                     Row(
                       children: <Widget>[
                         Text(
-                          'Цена ${tile.price} ₽${state.isMortgaged ? " • В залоге" : ""}',
+                          'Цена ${tile.price} млн${state.isMortgaged ? " • В залоге" : ""}',
                           style: const TextStyle(
                             color: AppTheme.mutedText,
                             fontSize: 11.5,
@@ -637,7 +637,7 @@ class _TradeBuilderSheetBodyState extends State<_TradeBuilderSheetBody> {
   }) {
     final parts = <String>[];
     if (tilesCount > 0) parts.add('объектов: $tilesCount');
-    if (cash > 0) parts.add('$cash ₽');
+    if (cash > 0) parts.add('$cash млн');
     if (cards > 0) parts.add('юрист: $cards');
 
     return Container(
@@ -892,7 +892,7 @@ class IncomingTradeOverlayCard extends StatelessWidget {
                 if (cash > 0)
                   _pill(
                     icon: Icons.payments_rounded,
-                    label: '$cash ₽',
+                    label: '$cash млн',
                     color: const Color(0xFF34D399),
                   ),
                 if (jailCards > 0)
@@ -905,7 +905,7 @@ class IncomingTradeOverlayCard extends StatelessWidget {
                   _pill(
                     icon: Icons.location_on_rounded,
                     label:
-                        '${viewModel.tiles[idx].name} (${viewModel.tiles[idx].price} ₽)',
+                        '${viewModel.tiles[idx].name} (${viewModel.tiles[idx].price} млн)',
                     color:
                         viewModel.tiles[idx].group?.color ?? AppTheme.goldLight,
                   ),

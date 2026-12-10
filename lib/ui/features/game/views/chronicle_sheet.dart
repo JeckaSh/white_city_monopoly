@@ -304,7 +304,7 @@ class ChronicleEntryCard extends StatelessWidget {
                 children: <Widget>[
                   if (entry.balanceAfter != null)
                     Text(
-                      'Баланс после события: ${entry.balanceAfter} ₽',
+                      'Баланс после события: ${entry.balanceAfter} млн',
                       style: TextStyle(
                         fontSize: 11.2,
                         fontWeight: FontWeight.w700,

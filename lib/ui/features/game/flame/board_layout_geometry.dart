@@ -113,16 +113,30 @@ class BoardLayoutGeometry {
     if (tileIndex == 10) {
       if (inJail) {
         final cellCenter = Offset(r.right - 62, r.top + 62);
-        final dx = (slotIndex % 2 == 0 ? -16.0 : 16.0) * (slotCount > 1 ? 1 : 0);
-        final dy = (slotIndex >= 2 ? 16.0 : -12.0) * (slotCount > 2 ? 1 : 0);
-        return cellCenter + Offset(dx, dy);
+        if (slotCount <= 1) return cellCenter;
+        if (slotCount <= 4) {
+          final dx = (slotIndex % 2 == 0 ? -16.0 : 16.0);
+          final dy = slotCount > 2 ? (slotIndex >= 2 ? 16.0 : -12.0) : 0.0;
+          return cellCenter + Offset(dx, dy);
+        }
+        const jail6Offsets = <Offset>[
+          Offset(-24, -14),
+          Offset(0, -14),
+          Offset(24, -14),
+          Offset(-24, 15),
+          Offset(0, 15),
+          Offset(24, 15),
+        ];
+        return cellCenter + jail6Offsets[slotIndex % jail6Offsets.length];
       } else {
-        // Just visiting along outer L-corridor
+        // Just visiting along outer L-corridor (supports up to 6 visitors)
         const visitOffsets = <Offset>[
-          Offset(34, 48),
-          Offset(34, 108),
-          Offset(76, 146),
-          Offset(132, 146),
+          Offset(30, 36),
+          Offset(30, 82),
+          Offset(30, 128),
+          Offset(68, 148),
+          Offset(110, 148),
+          Offset(150, 148),
         ];
         return r.topLeft + visitOffsets[slotIndex % visitOffsets.length];
       }
@@ -143,12 +157,37 @@ class BoardLayoutGeometry {
     }
 
     if (slotCount <= 1) return base;
-    const offsets = <Offset>[
-      Offset(-18, -16),
-      Offset(18, -16),
-      Offset(-18, 18),
-      Offset(18, 18),
+    if (slotCount <= 4) {
+      const offsets4 = <Offset>[
+        Offset(-18, -16),
+        Offset(18, -16),
+        Offset(-18, 18),
+        Offset(18, 18),
+      ];
+      return base + offsets4[slotIndex % offsets4.length];
+    }
+
+    // 5..6 co-located tokens: arrange 3x2 along wider tile axis
+    if (geom.side == TileSide.left || geom.side == TileSide.right) {
+      const vertical6Offsets = <Offset>[
+        Offset(-16, -26),
+        Offset(16, -26),
+        Offset(-16, 0),
+        Offset(16, 0),
+        Offset(-16, 26),
+        Offset(16, 26),
+      ];
+      return base + vertical6Offsets[slotIndex % vertical6Offsets.length];
+    }
+
+    const horizontal6Offsets = <Offset>[
+      Offset(-26, -15),
+      Offset(0, -15),
+      Offset(26, -15),
+      Offset(-26, 16),
+      Offset(0, 16),
+      Offset(26, 16),
     ];
-    return base + offsets[slotIndex % offsets.length];
+    return base + horizontal6Offsets[slotIndex % horizontal6Offsets.length];
   }
 }

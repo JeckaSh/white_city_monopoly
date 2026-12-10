@@ -876,7 +876,7 @@ class MonopolyBoardComponent extends PositionComponent {
         );
         _paintText(
           canvas,
-          text: 'Въезд в Белый\n+200 ₽',
+          text: 'Въезд в Белый\n+200 млн',
           center: r.center + const Offset(0, 26),
           maxWidth: r.width - 18,
           style: const TextStyle(
@@ -1143,8 +1143,8 @@ class MonopolyBoardComponent extends PositionComponent {
     );
 
     final priceLabel = tile.isPurchasable
-        ? '${tile.price} ₽'
-        : (tile.taxAmount > 0 ? '-${tile.taxAmount} ₽' : null);
+        ? '${tile.price} млн'
+        : (tile.taxAmount > 0 ? '-${tile.taxAmount} млн' : null);
 
     if (priceLabel != null) {
       _paintText(
@@ -1152,11 +1152,12 @@ class MonopolyBoardComponent extends PositionComponent {
         text: priceLabel,
         center: Offset(contentRect.center.dx, contentRect.bottom - 12),
         maxWidth: contentRect.width,
+        maxLines: 1,
         style: TextStyle(
           color: tile.taxAmount > 0
               ? const Color(0xFFDC2626)
               : const Color(0xFF334155),
-          fontSize: 13,
+          fontSize: 12.2,
           fontWeight: FontWeight.w900,
         ),
       );

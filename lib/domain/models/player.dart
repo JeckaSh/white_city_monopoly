@@ -4,7 +4,9 @@ enum TokenKind {
   car('Авто', Icons.directions_car_filled_rounded),
   business('Бизнес', Icons.business_center_rounded),
   boat('Катер', Icons.directions_boat_filled_rounded),
-  gadget('Смартфон', Icons.smartphone_rounded);
+  gadget('Смартфон', Icons.smartphone_rounded),
+  plane('Самолёт', Icons.flight_rounded),
+  tycoon('Магнат', Icons.diamond_rounded);
 
   const TokenKind(this.label, this.icon);
 

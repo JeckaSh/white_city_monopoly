@@ -72,7 +72,7 @@ void showPlayerPortfolioSheet(
                                 ),
                               ),
                               Text(
-                                'Наличные: ${refreshed.cash} ₽ • Капитал: $netWorth ₽',
+                                'Наличные: ${refreshed.cash} млн • Капитал: $netWorth млн',
                                 style: const TextStyle(
                                   color: AppTheme.goldLight,
                                   fontWeight: FontWeight.w700,
@@ -232,7 +232,7 @@ String _propertySubtitle(GameViewModel vm, int tileIndex) {
   final state = vm.propertyStateOf(tileIndex);
   if (state.isMortgaged) return 'В залоге';
   final rent = vm.calculateRent(tileIndex);
-  if (state.level == 5) return 'Бизнес-центр ★ • Аренда $rent ₽';
-  if (state.level > 0) return 'Филиалов: ${state.level} • Аренда $rent ₽';
-  return 'Аренда: $rent ₽';
+  if (state.level == 5) return 'Бизнес-центр ★ • Аренда $rent млн';
+  if (state.level > 0) return 'Филиалов: ${state.level} • Аренда $rent млн';
+  return 'Аренда: $rent млн';
 }

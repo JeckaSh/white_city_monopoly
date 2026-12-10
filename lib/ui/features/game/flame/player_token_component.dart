@@ -26,6 +26,8 @@ class PlayerTokenComponent extends PositionComponent {
   double _hopArcHeight = 16.0;
   double _auraTime = 0;
 
+  int _coLocatedCount = 1;
+
   @override
   void update(double dt) {
     super.update(dt);
@@ -42,6 +44,7 @@ class PlayerTokenComponent extends PositionComponent {
               (player.position != 10 || p.inJail == player.inJail),
         )
         .toList(growable: false);
+    _coLocatedCount = coLocated.length;
     final slotIndex = max(0, coLocated.indexWhere((p) => p.id == playerId));
     final desired = BoardLayoutGeometry.tokenAnchor(
       tileIndex: player.position,
@@ -99,11 +102,15 @@ class PlayerTokenComponent extends PositionComponent {
     canvas.scale(hopScale, hopScale);
     canvas.translate(-center.dx, -center.dy);
 
+    final isCrowded = _coLocatedCount >= 5;
+    final discRadius = isCrowded ? 14.5 : 18.0;
+    final iconFontSize = isCrowded ? 16.0 : 20.0;
+
     if (isActive) {
       final pulse = 0.5 + 0.5 * sin(_auraTime * 4.2);
       canvas.drawCircle(
         center,
-        22 + 5 * pulse,
+        discRadius + 4 + 4.5 * pulse,
         Paint()..color = player.color.withValues(alpha: 0.34),
       );
     }
@@ -114,23 +121,23 @@ class PlayerTokenComponent extends PositionComponent {
         : 4.0;
     canvas.drawCircle(
       center + Offset(0, shadowDrop),
-      18,
+      discRadius,
       Paint()..color = const Color(0x40000000),
     );
 
     // Token disc
     canvas.drawCircle(
       center,
-      18,
+      discRadius,
       Paint()..color = player.color,
     );
     canvas.drawCircle(
       center,
-      18,
+      discRadius,
       Paint()
         ..color = isActive ? const Color(0xFFFFF8E1) : Colors.white
         ..style = PaintingStyle.stroke
-        ..strokeWidth = isActive ? 3.5 : 2.5,
+        ..strokeWidth = isActive ? 3.2 : 2.3,
     );
 
     final iconData = player.token.icon;
@@ -139,7 +146,7 @@ class PlayerTokenComponent extends PositionComponent {
         text: String.fromCharCode(iconData.codePoint),
         style: TextStyle(
           color: Colors.white,
-          fontSize: 20,
+          fontSize: iconFontSize,
           fontFamily: iconData.fontFamily,
           package: iconData.fontPackage,
         ),

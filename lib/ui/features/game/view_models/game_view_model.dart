@@ -32,6 +32,7 @@ class GameViewModel extends ChangeNotifier {
     GameStorageService? storageService,
     Random? random,
     this.enableAnimations = true,
+    this.multiplayerInactivityTimeout = const Duration(seconds: 60),
   })  : _boardRepository = boardRepository ?? const BelyBoardRepository(),
         _storageService = storageService ?? GameStorageService(),
         _random = random ?? Random();
@@ -40,6 +41,7 @@ class GameViewModel extends ChangeNotifier {
   final GameStorageService _storageService;
   final Random _random;
   final bool enableAnimations;
+  final Duration multiplayerInactivityTimeout;
 
   List<BoardTile> get tiles => BelyBoardRepository.tiles;
 
@@ -187,8 +189,47 @@ class GameViewModel extends ChangeNotifier {
 
   void Function(Map<String, dynamic> snapshot)? _onBroadcastSnapshot;
   void Function(RemotePlayerAction action)? _onSendRemoteAction;
+  void Function(String playerId)? _onPlayerInactivityTimeout;
   int _snapshotSeq = 0;
   int _lastAppliedSnapshotSeq = -1;
+
+  Timer? _inactivityCheckTimer;
+  DateTime? _inactivityDeadline;
+  String? _trackedAwaitedKey;
+  int? _turnRemainingSeconds;
+  DateTime? _lastLocalActivityPingAt;
+
+  /// Remaining seconds before the currently awaited human player in an online
+  /// match is kicked for inactivity (60s default), or `null` when not waiting
+  /// on a human player in multiplayer.
+  int? get turnRemainingSeconds => _turnRemainingSeconds;
+
+  /// Returns the human player whose action the online match is currently waiting on.
+  Player? get awaitedMultiplayerHumanPlayer {
+    if (!_isMultiplayer) return null;
+    Player? candidate;
+    switch (_phase) {
+      case TurnPhase.setup:
+      case TurnPhase.rolling:
+      case TurnPhase.moving:
+      case TurnPhase.gameOver:
+        return null;
+      case TurnPhase.auction:
+        candidate = activeAuctionBidder;
+      case TurnPhase.awaitingTradeResponse:
+        candidate = playerById(_activeTradeOffer?.recipientId);
+      case TurnPhase.waitingForRoll:
+      case TurnPhase.awaitingBuyDecision:
+      case TurnPhase.showingEventCard:
+      case TurnPhase.resolvingDebt:
+      case TurnPhase.readyToEndTurn:
+        candidate = currentPlayer;
+    }
+    if (candidate == null || candidate.isBot || candidate.isBankrupt) {
+      return null;
+    }
+    return candidate;
+  }
 
   final List<ChronicleEntry> _chronicle = <ChronicleEntry>[];
   List<ChronicleEntry> get chronicle =>
@@ -319,7 +360,7 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.system,
       title: 'Начало партии в городе Белый',
       details:
-          'Участников: ${_players.length}. Каждый начинает у «Въезда в Белый» со стартовым капиталом 1500 ₽. Первым ходит ${_players.first.name}.',
+          'Участников: ${_players.length}. Каждый начинает у «Въезда в Белый» со стартовым капиталом 1500 млн. Первым ходит ${_players.first.name}.',
       tileIndex: 0,
     );
     _phase = TurnPhase.waitingForRoll;
@@ -434,12 +475,15 @@ class GameViewModel extends ChangeNotifier {
   }
 
   void _clearMultiplayerBindings() {
+    _cancelInactivityTimer();
     _isMultiplayer = false;
     _isMultiplayerHost = false;
     _roomCode = null;
     _localPlayerId = null;
     _onBroadcastSnapshot = null;
     _onSendRemoteAction = null;
+    _onPlayerInactivityTimeout = null;
+    _lastLocalActivityPingAt = null;
     _snapshotSeq = 0;
     _lastAppliedSnapshotSeq = -1;
   }
@@ -449,7 +493,9 @@ class GameViewModel extends ChangeNotifier {
     required String roomCode,
     required String localPlayerId,
     required void Function(Map<String, dynamic> snapshot) onBroadcastSnapshot,
+    void Function(String playerId)? onPlayerInactivityTimeout,
   }) async {
+    _cancelInactivityTimer();
     _sessionGeneration++;
     _isMultiplayer = true;
     _isMultiplayerHost = true;
@@ -457,6 +503,8 @@ class GameViewModel extends ChangeNotifier {
     _localPlayerId = localPlayerId;
     _onBroadcastSnapshot = onBroadcastSnapshot;
     _onSendRemoteAction = null;
+    _onPlayerInactivityTimeout = onPlayerInactivityTimeout;
+    _lastLocalActivityPingAt = null;
     _snapshotSeq = 0;
     _lastAppliedSnapshotSeq = -1;
 
@@ -511,7 +559,7 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.system,
       title: 'Сетевая партия открыта (комната $roomCode)',
       details:
-          'Участников: ${_players.length}. Стартовый капитал 1500 ₽. Первым ходит ${_players.first.name}.',
+          'Участников: ${_players.length}. Стартовый капитал 1500 млн. Первым ходит ${_players.first.name}.',
       tileIndex: 0,
     );
     _phase = TurnPhase.waitingForRoll;
@@ -526,6 +574,7 @@ class GameViewModel extends ChangeNotifier {
     required void Function(RemotePlayerAction action) onSendRemoteAction,
     Map<String, dynamic>? initialSnapshot,
   }) {
+    _cancelInactivityTimer();
     _sessionGeneration++;
     _isMultiplayer = true;
     _isMultiplayerHost = false;
@@ -533,14 +582,48 @@ class GameViewModel extends ChangeNotifier {
     _localPlayerId = localPlayerId;
     _onBroadcastSnapshot = null;
     _onSendRemoteAction = onSendRemoteAction;
+    _onPlayerInactivityTimeout = null;
+    _lastLocalActivityPingAt = null;
     _lastAppliedSnapshotSeq = -1;
     if (initialSnapshot != null) {
       applyMultiplayerSnapshot(initialSnapshot);
     }
   }
 
+  /// Promotes an online Guest to authoritative Host when the previous Host
+  /// is kicked for 60s inactivity, seamlessly continuing the match.
+  void promoteClientToMultiplayerHost({
+    required Map<String, dynamic> snapshot,
+    required void Function(Map<String, dynamic> snapshot) onBroadcastSnapshot,
+    void Function(String playerId)? onPlayerInactivityTimeout,
+  }) {
+    if (!_isMultiplayer) return;
+    _applySnapshotStateInternal(snapshot);
+    _isMultiplayerHost = true;
+    _onSendRemoteAction = null;
+    _onBroadcastSnapshot = onBroadcastSnapshot;
+    _onPlayerInactivityTimeout = onPlayerInactivityTimeout;
+
+    // Seed shuffled event decks so the newly promoted host can draw cards
+    _chanceDeck
+      ..clear()
+      ..addAll(BelyBoardRepository.chanceCards)
+      ..shuffle(_random);
+    _chestDeck
+      ..clear()
+      ..addAll(BelyBoardRepository.chestCards)
+      ..shuffle(_random);
+
+    _trackedAwaitedKey = null;
+    _safeNotify();
+    _resumeBotControlIfNeeded();
+  }
+
   Map<String, dynamic> exportMultiplayerSnapshot() {
     _snapshotSeq++;
+    final remainingMs = _inactivityDeadline == null
+        ? null
+        : max(0, _inactivityDeadline!.difference(DateTime.now()).inMilliseconds);
     return <String, dynamic>{
       'seq': _snapshotSeq,
       'players': _players.map((p) => p.toJson()).toList(),
@@ -559,6 +642,7 @@ class GameViewModel extends ChangeNotifier {
       'winnerId': _winner?.id,
       'turnNumber': _turnNumber,
       'phase': _phase.index,
+      'inactivityRemainingMs': remainingMs,
       'chronicle': _chronicle.take(45).map((e) => e.toJson()).toList(),
     };
   }
@@ -569,6 +653,21 @@ class GameViewModel extends ChangeNotifier {
     if (seq < _lastAppliedSnapshotSeq) return;
     _lastAppliedSnapshotSeq = seq;
 
+    _applySnapshotStateInternal(snapshot);
+
+    final remainingMs = snapshot['inactivityRemainingMs'] as int?;
+    if (remainingMs != null && awaitedMultiplayerHumanPlayer != null) {
+      _armClientCountdownDisplay(Duration(milliseconds: remainingMs));
+    } else {
+      _cancelInactivityTimer();
+    }
+
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  void _applySnapshotStateInternal(Map<String, dynamic> snapshot) {
     final prevActivePos = currentPlayer?.position;
 
     final rawPlayers = (snapshot['players'] as List<dynamic>? ?? <dynamic>[])
@@ -596,6 +695,7 @@ class GameViewModel extends ChangeNotifier {
     _extraRollGranted = (snapshot['extraRollGranted'] as bool?) ?? false;
     _pendingCreditorId = snapshot['pendingCreditorId'] as String?;
     _turnNumber = (snapshot['turnNumber'] as int?) ?? 1;
+    _snapshotSeq = max(_snapshotSeq, (snapshot['seq'] as int?) ?? 0);
 
     final phaseIdx = (snapshot['phase'] as int?) ?? 1;
     _phase = TurnPhase.values[phaseIdx.clamp(0, TurnPhase.values.length - 1)];
@@ -637,10 +737,6 @@ class GameViewModel extends ChangeNotifier {
     if (_selectedTileIndex == null || prevActivePos != newActivePos) {
       _selectedTileIndex = newActivePos ?? 0;
     }
-
-    if (!_disposed) {
-      notifyListeners();
-    }
   }
 
   EventCard? _findCardById(String? id) {
@@ -654,11 +750,52 @@ class GameViewModel extends ChangeNotifier {
     return null;
   }
 
+  /// Called by UI pointer/touch listener to confirm the local player is
+  /// actively interacting with the game while it is their turn to act.
+  void notifyLocalUserActivity() {
+    if (!_isMultiplayer) return;
+    final awaited = awaitedMultiplayerHumanPlayer;
+    if (awaited == null || awaited.id != _localPlayerId) return;
+
+    final now = DateTime.now();
+    if (_lastLocalActivityPingAt != null &&
+        now.difference(_lastLocalActivityPingAt!) <
+            const Duration(seconds: 3)) {
+      return;
+    }
+    _lastLocalActivityPingAt = now;
+
+    if (_isMultiplayerHost) {
+      recordPlayerActivity(_localPlayerId!);
+    } else {
+      _onSendRemoteAction?.call(
+        const RemotePlayerAction(type: 'activity_ping'),
+      );
+    }
+  }
+
+  /// Resets the 60-second inactivity clock on the Host when [playerId]
+  /// performs an action or sends an activity heartbeat.
+  void recordPlayerActivity(String playerId) {
+    if (!_isMultiplayer || !_isMultiplayerHost) return;
+    final awaited = awaitedMultiplayerHumanPlayer;
+    if (awaited == null || awaited.id != playerId) return;
+    _armHostInactivityDeadline();
+    _safeNotify();
+  }
+
   Future<void> handleAuthorizedRemoteAction(
     String playerId,
     RemotePlayerAction action,
   ) async {
     if (!_isMultiplayer || !_isMultiplayerHost) return;
+
+    if (action.type == 'activity_ping') {
+      recordPlayerActivity(playerId);
+      return;
+    }
+
+    recordPlayerActivity(playerId);
 
     switch (action.type) {
       case 'auction_bid':
@@ -730,16 +867,24 @@ class GameViewModel extends ChangeNotifier {
     }
   }
 
-  void convertDisconnectedPlayerToBot(String playerId) {
+  void convertDisconnectedPlayerToBot(
+    String playerId, {
+    bool isInactivityKick = false,
+    bool scheduleBotActions = true,
+  }) {
     if (!_isMultiplayer || !_isMultiplayerHost) return;
     final p = playerById(playerId);
     if (p == null || p.isBot || p.isBankrupt) return;
     final idx = _players.indexWhere((pl) => pl.id == playerId);
     if (idx == -1) return;
 
+    final cleanBaseName = p.name.endsWith(' (ИИ)')
+        ? p.name.substring(0, p.name.length - 5)
+        : p.name;
+
     final asBot = Player(
       id: p.id,
-      name: '${p.name} (ИИ)',
+      name: '$cleanBaseName (ИИ)',
       isBot: true,
       colorValue: p.colorValue,
       token: p.token,
@@ -751,35 +896,65 @@ class GameViewModel extends ChangeNotifier {
       isBankrupt: p.isBankrupt,
     );
     _players = List<Player>.of(_players)..[idx] = asBot;
-    _recordEvent(
-      actor: asBot,
-      category: ChronicleCategory.system,
-      title: '${p.name} отключился — играет ИИ',
-      details: 'Управление активами участника передано автопилоту ИИ.',
-      balanceAfter: asBot.cash,
-    );
+
+    if (isInactivityKick) {
+      _emitBanner(
+        tag: 'ТАЙМ-АУТ 60 СЕК',
+        title: '$cleanBaseName исключён за неактивность',
+        subtitle: 'Управление передано автопилоту ИИ',
+        tone: ConsoleBannerTone.alert,
+      );
+      _recordEvent(
+        actor: asBot,
+        category: ChronicleCategory.system,
+        title: '$cleanBaseName исключён за неактивность — играет ИИ',
+        details:
+            'Участник не проявлял активности в течение 60 секунд и покинул сетевую партию. Управление передано ИИ.',
+        balanceAfter: asBot.cash,
+      );
+    } else {
+      _recordEvent(
+        actor: asBot,
+        category: ChronicleCategory.system,
+        title: '$cleanBaseName отключился — играет ИИ',
+        details: 'Управление активами участника передано автопилоту ИИ.',
+        balanceAfter: asBot.cash,
+      );
+    }
     _safeNotify();
 
-    if (_phase == TurnPhase.auction &&
-        _auctionState?.currentBidderId == playerId) {
-      _scheduleBotAuctionStepIfNeeded();
+    if (scheduleBotActions) {
+      _resumeBotControlIfNeeded();
+    }
+  }
+
+  void _resumeBotControlIfNeeded() {
+    if (_phase == TurnPhase.auction) {
+      final bidder = activeAuctionBidder;
+      if (bidder != null && bidder.isBot) {
+        _scheduleBotAuctionStepIfNeeded();
+      }
       return;
     }
-    if (_phase == TurnPhase.awaitingTradeResponse) {
-      if (_activeTradeOffer?.recipientId == playerId) {
-        _scheduleBotTradeResponse(asBot, _activeTradeOffer!);
+    if (_phase == TurnPhase.awaitingTradeResponse && _activeTradeOffer != null) {
+      final recipient = playerById(_activeTradeOffer!.recipientId);
+      final proposer = playerById(_activeTradeOffer!.proposerId);
+      if (recipient != null && recipient.isBot) {
+        _scheduleBotTradeResponse(recipient, _activeTradeOffer!);
         return;
       }
-      if (_activeTradeOffer?.proposerId == playerId) {
+      if (proposer != null && proposer.isBot) {
         cancelActiveTrade();
+        return;
       }
     }
 
-    if (currentPlayer?.id == playerId) {
+    final active = currentPlayer;
+    if (active != null && active.isBot && !active.isBankrupt) {
       if (_phase == TurnPhase.waitingForRoll) {
         _scheduleBotIfNeeded();
       } else if (_phase == TurnPhase.awaitingBuyDecision) {
-        _executeBotBuyDecision(asBot, tiles[asBot.position]);
+        _executeBotBuyDecision(active, tiles[active.position]);
       } else if (_phase == TurnPhase.showingEventCard) {
         resolveActiveEventCard();
       } else if (_phase == TurnPhase.resolvingDebt) {
@@ -865,18 +1040,18 @@ class GameViewModel extends ChangeNotifier {
     switch (tile.type) {
       case TileType.street:
         if (state.level >= 5) {
-          return 'Открыт Бизнес-центр ★ — ставка аренды $rent ₽.';
+          return 'Открыт Бизнес-центр ★ — ставка аренды $rent млн.';
         }
         if (state.level > 0) {
-          return 'Открыто филиалов: ${state.level} — ставка аренды $rent ₽.';
+          return 'Открыто филиалов: ${state.level} — ставка аренды $rent млн.';
         }
         final group = tile.group;
         if (group != null &&
             ownsFullDistrict(ownerId, group) &&
             districtHasNoMortgages(group)) {
-          return 'Владелец собрал весь квартал «${group.title}» — базовая аренда удвоена (${tile.rents.first} ₽ × 2 = $rent ₽).';
+          return 'Владелец собрал весь квартал «${group.title}» — базовая аренда удвоена (${tile.rents.first} млн × 2 = $rent млн).';
         }
-        return 'Базовая аренда объекта без филиалов ($rent ₽).';
+        return 'Базовая аренда объекта без филиалов ($rent млн).';
 
       case TileType.transport:
         final ownedCount = tiles
@@ -887,7 +1062,7 @@ class GameViewModel extends ChangeNotifier {
                   !propertyStateOf(t.index).isMortgaged,
             )
             .length;
-        return 'У владельца $ownedCount из 4 транспортных узлов города — тариф $rent ₽.';
+        return 'У владельца $ownedCount из 4 транспортных узлов города — тариф $rent млн.';
 
       case TileType.utility:
         final ownedCount = tiles
@@ -900,7 +1075,7 @@ class GameViewModel extends ChangeNotifier {
             .length;
         final mult = ownedCount >= 2 ? 10 : 4;
         final roll = diceRoll ?? diceTotal;
-        return 'У владельца $ownedCount из 2 сервисных сетей — тариф $mult× от суммы кубиков ($roll × $mult = $rent ₽).';
+        return 'У владельца $ownedCount из 2 сервисных сетей — тариф $mult× от суммы кубиков ($roll × $mult = $rent млн).';
 
       default:
         return '';
@@ -1006,8 +1181,8 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.building,
       title: 'Открытие: $label на «${tile.shortName}»',
       details:
-          'Квартал «${tile.group?.title ?? ""}». Теперь аренда на «${tile.name}» выросла до $newRent ₽.',
-      amountBadge: '-${tile.houseCost} ₽',
+          'Квартал «${tile.group?.title ?? ""}». Теперь аренда на «${tile.name}» выросла до $newRent млн.',
+      amountBadge: '-${tile.houseCost} млн',
       isPositiveAmount: false,
       balanceAfter: updatedActor.cash,
       tileIndex: tileIndex,
@@ -1047,8 +1222,8 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.building,
       title: 'Продажа филиала: «${tile.shortName}»',
       details:
-          'Возвращено 50% стоимости объекта (+$refund ₽). Текущая аренда: $newRent ₽.',
-      amountBadge: '+$refund ₽',
+          'Возвращено 50% стоимости объекта (+$refund млн). Текущая аренда: $newRent млн.',
+      amountBadge: '+$refund млн',
       isPositiveAmount: true,
       balanceAfter: updatedActor.cash,
       tileIndex: tileIndex,
@@ -1081,8 +1256,8 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.purchase,
       title: 'Передача в залог: «${tile.shortName}»',
       details:
-          'Получен кредит ${tile.mortgageValue} ₽ под залог объекта. Пока объект в залоге, аренда не взимается (выкуп: ${tile.unmortgageCost} ₽).',
-      amountBadge: '+${tile.mortgageValue} ₽',
+          'Получен кредит ${tile.mortgageValue} млн под залог объекта. Пока объект в залоге, аренда не взимается (выкуп: ${tile.unmortgageCost} млн).',
+      amountBadge: '+${tile.mortgageValue} млн',
       isPositiveAmount: true,
       balanceAfter: updatedActor.cash,
       tileIndex: tileIndex,
@@ -1116,8 +1291,8 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.purchase,
       title: 'Выкуп из залога: «${tile.shortName}»',
       details:
-          'Погашен залог с комиссией 10% (${tile.unmortgageCost} ₽). Объект снова приносит доход ($activeRent ₽).',
-      amountBadge: '-${tile.unmortgageCost} ₽',
+          'Погашен залог с комиссией 10% (${tile.unmortgageCost} млн). Объект снова приносит доход ($activeRent млн).',
+      amountBadge: '-${tile.unmortgageCost} млн',
       isPositiveAmount: false,
       balanceAfter: updatedActor.cash,
       tileIndex: tileIndex,
@@ -1153,8 +1328,8 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.jail,
       title: 'Оплата штрафа в отделе полиции',
       details:
-          'Внесён административный штраф 50 ₽ перед броском кубиков. Участник продолжает маршрут.',
-      amountBadge: '-50 ₽',
+          'Внесён административный штраф 50 млн перед броском кубиков. Участник продолжает маршрут.',
+      amountBadge: '-50 млн',
       isPositiveAmount: false,
       balanceAfter: updatedActor.cash,
       tileIndex: 10,
@@ -1328,8 +1503,8 @@ class GameViewModel extends ChangeNotifier {
         category: ChronicleCategory.jail,
         title: '3-й ход в полиции: оплата штрафа и выход',
         details:
-            'Дубль не выпал ($_die1:$_die2). По истечении 3 ходов списан штраф 50 ₽, переход на $diceTotal кл. → «${dest.name}».',
-        amountBadge: '-50 ₽',
+            'Дубль не выпал ($_die1:$_die2). По истечении 3 ходов списан штраф 50 млн, переход на $diceTotal кл. → «${dest.name}».',
+        amountBadge: '-50 млн',
         isPositiveAmount: false,
         balanceAfter: updated.cash,
         tileIndex: dest.index,
@@ -1350,7 +1525,7 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.jail,
       title: 'Задержка в отделе полиции (ход $nextTurns из 3)',
       details:
-          'Выпало $_die1 и $_die2 (для бесплатного выхода нужен дубль). На следующем ходу можно снова бросать или оплатить штраф 50 ₽.',
+          'Выпало $_die1 и $_die2 (для бесплатного выхода нужен дубль). На следующем ходу можно снова бросать или оплатить штраф 50 млн.',
       balanceAfter: updated.cash,
       tileIndex: 10,
     );
@@ -1377,9 +1552,9 @@ class GameViewModel extends ChangeNotifier {
       if (direction > 0 && nextPos == 0) {
         updated = updated.copyWith(cash: updated.cash + 200);
         _emitBanner(
-          tag: 'СТАРТ +200 ₽',
+          tag: 'СТАРТ +200 млн',
           title: '${updated.name} завершил круг!',
-          subtitle: 'Начислен оборотный бонус +200 ₽',
+          subtitle: 'Начислен оборотный бонус +200 млн',
           tone: ConsoleBannerTone.deal,
         );
         _recordEvent(
@@ -1387,8 +1562,8 @@ class GameViewModel extends ChangeNotifier {
           category: ChronicleCategory.tax,
           title: 'Пройден «Въезд в Белый» (Старт)',
           details:
-              'Завершён полный круг по городу Белый — начислен оборотный доход +200 ₽.',
-          amountBadge: '+200 ₽',
+              'Завершён полный круг по городу Белый — начислен оборотный доход +200 млн.',
+          amountBadge: '+200 млн',
           isPositiveAmount: true,
           balanceAfter: updated.cash,
           tileIndex: 0,
@@ -1486,7 +1661,7 @@ class GameViewModel extends ChangeNotifier {
           category: ChronicleCategory.jail,
           title: 'Патруль ДПС! Отправка в отдел полиции',
           details:
-              'Клетка №30 «Инспекция»: перемещение в Отдел полиции без начисления 200 ₽ за круг.',
+              'Клетка №30 «Инспекция»: перемещение в Отдел полиции без начисления 200 млн за круг.',
           balanceAfter: currentPlayer!.cash,
           tileIndex: 10,
         );
@@ -1503,8 +1678,8 @@ class GameViewModel extends ChangeNotifier {
           category: ChronicleCategory.tax,
           title: 'Налог: «${tile.name}»',
           details:
-              'Обязательный платёж ${tile.taxAmount} ₽ в бюджет города Белый.',
-          amountBadge: '-${tile.taxAmount} ₽',
+              'Обязательный платёж ${tile.taxAmount} млн в бюджет города Белый.',
+          amountBadge: '-${tile.taxAmount} млн',
           isPositiveAmount: false,
           balanceAfter: afterCash,
           tileIndex: tile.index,
@@ -1570,7 +1745,7 @@ class GameViewModel extends ChangeNotifier {
           _recordEvent(
             actor: actor,
             category: ChronicleCategory.rent,
-            title: 'Рента 0 ₽: «${tile.shortName}» в залоге',
+            title: 'Рента 0 млн: «${tile.shortName}» в залоге',
             details:
                 'Объект принадлежит участнику ${owner?.name ?? ""}, но находится в залоге, поэтому плата не взимается.',
             balanceAfter: actor.cash,
@@ -1588,7 +1763,7 @@ class GameViewModel extends ChangeNotifier {
             title: 'Рента за «${tile.shortName}» → ${owner?.name ?? ""}',
             details:
                 'Остановка на чужом объекте (владелец: ${owner?.name ?? ""}). $reason',
-            amountBadge: '-$rent ₽ → ${owner?.name ?? ""}',
+            amountBadge: '-$rent млн → ${owner?.name ?? ""}',
             isPositiveAmount: false,
             balanceAfter: afterCash,
             tileIndex: tile.index,
@@ -1633,8 +1808,8 @@ class GameViewModel extends ChangeNotifier {
           title: '$deckLabel: «${card.title}»',
           details: card.description,
           amountBadge: card.amount >= 0
-              ? '+${card.amount} ₽'
-              : '${card.amount} ₽',
+              ? '+${card.amount} млн'
+              : '${card.amount} млн',
           isPositiveAmount: card.amount >= 0,
           balanceAfter: afterCash,
           tileIndex: actor.position,
@@ -1726,8 +1901,8 @@ class GameViewModel extends ChangeNotifier {
             category: ChronicleCategory.card,
             title: '$deckLabel: «${card.title}»',
             details:
-                'У игрока пока нет открытых филиалов и бизнес-центров — расходы составили 0 ₽.',
-            amountBadge: '0 ₽',
+                'У игрока пока нет открытых филиалов и бизнес-центров — расходы составили 0 млн.',
+            amountBadge: '0 млн',
             isPositiveAmount: true,
             balanceAfter: actor.cash,
             tileIndex: actor.position,
@@ -1740,8 +1915,8 @@ class GameViewModel extends ChangeNotifier {
             category: ChronicleCategory.card,
             title: '$deckLabel: «${card.title}»',
             details:
-                'Расчёт обслуживания: филиалов $houses × ${card.amount} ₽, бизнес-центров $hotels × ${card.secondaryAmount} ₽ = $cost ₽.',
-            amountBadge: '-$cost ₽',
+                'Расчёт обслуживания: филиалов $houses × ${card.amount} млн, бизнес-центров $hotels × ${card.secondaryAmount} млн = $cost млн.',
+            amountBadge: '-$cost млн',
             isPositiveAmount: false,
             balanceAfter: afterCash,
             tileIndex: actor.position,
@@ -1767,8 +1942,8 @@ class GameViewModel extends ChangeNotifier {
           category: ChronicleCategory.card,
           title: '$deckLabel: «${card.title}»',
           details:
-              '${card.description} Получено от соперников ($payersCount чел.): +$collected ₽.',
-          amountBadge: '+$collected ₽',
+              '${card.description} Получено от соперников ($payersCount чел.): +$collected млн.',
+          amountBadge: '+$collected млн',
           isPositiveAmount: true,
           balanceAfter: updated.cash,
           tileIndex: updated.position,
@@ -1818,9 +1993,9 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.purchase,
       title: 'Покупка: «${tile.name}»',
       details: completedMonopoly
-          ? '$typeInfo Собран весь квартал! Базовая аренда удвоена ($currentRent ₽), открыто строительство филиалов.'
-          : '$typeInfo Актив оформлен в собственность (текущая аренда: $currentRent ₽).',
-      amountBadge: '-${tile.price} ₽',
+          ? '$typeInfo Собран весь квартал! Базовая аренда удвоена ($currentRent млн), открыто строительство филиалов.'
+          : '$typeInfo Актив оформлен в собственность (текущая аренда: $currentRent млн).',
+      amountBadge: '-${tile.price} млн',
       isPositiveAmount: false,
       balanceAfter: updatedActor.cash,
       tileIndex: tile.index,
@@ -1872,7 +2047,7 @@ class GameViewModel extends ChangeNotifier {
         category: ChronicleCategory.purchase,
         title: 'Торги не состоялись: «${tile.shortName}»',
         details:
-            'Ни у одного участника нет минимум 10 ₽ для участия в аукционе. Объект остаётся свободным.',
+            'Ни у одного участника нет минимум 10 млн для участия в аукционе. Объект остаётся свободным.',
         balanceAfter: declinedBy.cash,
         tileIndex: tile.index,
       );
@@ -1893,7 +2068,7 @@ class GameViewModel extends ChangeNotifier {
     _emitBanner(
       tag: 'АУКЦИОН!',
       title: 'Торги за «${tile.shortName}»',
-      subtitle: 'Госцена ${tile.price} ₽ • Ставки от 10 ₽',
+      subtitle: 'Госцена ${tile.price} млн • Ставки от 10 млн',
       tone: ConsoleBannerTone.auction,
     );
 
@@ -1902,7 +2077,7 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.purchase,
       title: 'Аукцион: «${tile.name}» выставлен на торги',
       details:
-          '${declinedBy.name} отказался покупать за ${tile.price} ₽. Начинаются открытые торги со стартовой ставки 10 ₽.',
+          '${declinedBy.name} отказался покупать за ${tile.price} млн. Начинаются открытые торги со стартовой ставки 10 млн.',
       balanceAfter: declinedBy.cash,
       tileIndex: tile.index,
     );
@@ -2065,14 +2240,14 @@ class GameViewModel extends ChangeNotifier {
       _emitBanner(
         tag: 'МОНОПОЛИЯ!',
         title: '${updatedWinner.name} собрал «${tile.group!.title}»!',
-        subtitle: 'Победа на аукционе за $winningBid ₽ • Аренда ×2',
+        subtitle: 'Победа на аукционе за $winningBid млн • Аренда ×2',
         tone: ConsoleBannerTone.monopoly,
       );
     } else {
       _emitBanner(
-        tag: 'ПРОДАНО ЗА $winningBid ₽!',
+        tag: 'ПРОДАНО ЗА $winningBid млн!',
         title: '«${tile.shortName}» → ${updatedWinner.name}',
-        subtitle: 'Выиграно на торгах (госцена ${tile.price} ₽)',
+        subtitle: 'Выиграно на торгах (госцена ${tile.price} млн)',
         tone: ConsoleBannerTone.auction,
       );
     }
@@ -2080,11 +2255,11 @@ class GameViewModel extends ChangeNotifier {
     _recordEvent(
       actor: updatedWinner,
       category: ChronicleCategory.purchase,
-      title: 'Победа на аукционе: «${tile.name}» за $winningBid ₽',
+      title: 'Победа на аукционе: «${tile.name}» за $winningBid млн',
       details: completedMonopoly
-          ? 'Лот выигран на торгах (госцена ${tile.price} ₽). Собран весь квартал «${tile.group!.title}» — аренда удвоена ($currentRent ₽)!'
-          : 'Лот выигран на торгах за $winningBid ₽ (госцена ${tile.price} ₽, текущая аренда: $currentRent ₽).',
-      amountBadge: '-$winningBid ₽',
+          ? 'Лот выигран на торгах (госцена ${tile.price} млн). Собран весь квартал «${tile.group!.title}» — аренда удвоена ($currentRent млн)!'
+          : 'Лот выигран на торгах за $winningBid млн (госцена ${tile.price} млн, текущая аренда: $currentRent млн).',
+      amountBadge: '-$winningBid млн',
       isPositiveAmount: false,
       balanceAfter: updatedWinner.cash,
       tileIndex: tile.index,
@@ -2439,7 +2614,7 @@ class GameViewModel extends ChangeNotifier {
       if (tileIdxs.isNotEmpty) {
         parts.add(tileIdxs.map((i) => '«${tiles[i].shortName}»').join(', '));
       }
-      if (cash > 0) parts.add('$cash ₽');
+      if (cash > 0) parts.add('$cash млн');
       if (cards > 0) parts.add('карт юриста: $cards');
       return parts.isEmpty ? 'ничего' : parts.join(' + ');
     }
@@ -2589,7 +2764,7 @@ class GameViewModel extends ChangeNotifier {
     return (
       accepted: false,
       reason:
-          '${bot.name} считает предложение неравноценным (не хватает около ${-netScore} ₽ выгоды).',
+          '${bot.name} считает предложение неравноценным (не хватает около ${-netScore} млн выгоды).',
     );
   }
 
@@ -2658,10 +2833,10 @@ class GameViewModel extends ChangeNotifier {
     _recordEvent(
       actor: actor,
       category: ChronicleCategory.tax,
-      title: 'Нехватка наличных: долг ${-actor.cash} ₽',
+      title: 'Нехватка наличных: долг ${-actor.cash} млн',
       details:
-          'Чтобы продолжить партию, продайте филиалы или заложите активы на сумму не менее ${-actor.cash} ₽.',
-      amountBadge: 'Долг ${-actor.cash} ₽',
+          'Чтобы продолжить партию, продайте филиалы или заложите активы на сумму не менее ${-actor.cash} млн.',
+      amountBadge: 'Долг ${-actor.cash} млн',
       isPositiveAmount: false,
       balanceAfter: actor.cash,
       tileIndex: actor.position,
@@ -2834,7 +3009,7 @@ class GameViewModel extends ChangeNotifier {
         category: ChronicleCategory.system,
         title: 'Победа! Лидер бизнеса г. Белый — ${_winner!.name}',
         details:
-            'Итоговый капитал победителя: ${calculateNetWorth(_winner!.id)} ₽.',
+            'Итоговый капитал победителя: ${calculateNetWorth(_winner!.id)} млн.',
         balanceAfter: _winner!.cash,
       );
       _storageService.clearSavedGame();
@@ -2859,7 +3034,7 @@ class GameViewModel extends ChangeNotifier {
       category: ChronicleCategory.system,
       title: 'Итоги по капиталу: победил ${_winner!.name}!',
       details:
-          'Совокупная стоимость наличных, недвижимости и филиалов победителя составила ${calculateNetWorth(_winner!.id)} ₽.',
+          'Совокупная стоимость наличных, недвижимости и филиалов победителя составила ${calculateNetWorth(_winner!.id)} млн.',
       balanceAfter: _winner!.cash,
     );
     _storageService.clearSavedGame();
@@ -3186,21 +3361,131 @@ class GameViewModel extends ChangeNotifier {
 
   bool _isValidSession(int gen) => !_disposed && gen == _sessionGeneration;
 
+  void _cancelInactivityTimer() {
+    _inactivityCheckTimer?.cancel();
+    _inactivityCheckTimer = null;
+    _inactivityDeadline = null;
+    _trackedAwaitedKey = null;
+    _turnRemainingSeconds = null;
+  }
+
+  int _computeCeilSeconds(Duration d) {
+    if (d.inMilliseconds <= 0) return 0;
+    return (d.inMilliseconds / 1000).ceil();
+  }
+
+  void _armHostInactivityDeadline() {
+    final now = DateTime.now();
+    _inactivityDeadline = now.add(multiplayerInactivityTimeout);
+    _turnRemainingSeconds = _computeCeilSeconds(multiplayerInactivityTimeout);
+    _ensureHostInactivityTicker();
+  }
+
+  void _ensureHostInactivityTicker() {
+    if (_inactivityCheckTimer != null) return;
+    final interval = multiplayerInactivityTimeout < const Duration(seconds: 2)
+        ? const Duration(milliseconds: 25)
+        : const Duration(seconds: 1);
+    _inactivityCheckTimer = Timer.periodic(interval, (_) {
+      if (_disposed || !_isMultiplayer || !_isMultiplayerHost) {
+        _cancelInactivityTimer();
+        return;
+      }
+      final awaited = awaitedMultiplayerHumanPlayer;
+      final deadline = _inactivityDeadline;
+      if (awaited == null || deadline == null) {
+        if (_turnRemainingSeconds != null) {
+          _cancelInactivityTimer();
+          notifyListeners();
+        }
+        return;
+      }
+      final remaining = deadline.difference(DateTime.now());
+      if (remaining.inMilliseconds <= 0) {
+        final timedOutPlayerId = awaited.id;
+        _cancelInactivityTimer();
+        if (_onPlayerInactivityTimeout != null) {
+          _onPlayerInactivityTimeout!(timedOutPlayerId);
+        } else {
+          convertDisconnectedPlayerToBot(
+            timedOutPlayerId,
+            isInactivityKick: true,
+          );
+        }
+        return;
+      }
+      final nextSec = _computeCeilSeconds(remaining);
+      if (nextSec != _turnRemainingSeconds) {
+        _turnRemainingSeconds = nextSec;
+        notifyListeners();
+      }
+    });
+  }
+
+  void _armClientCountdownDisplay(Duration remaining) {
+    _inactivityDeadline = DateTime.now().add(remaining);
+    _turnRemainingSeconds = _computeCeilSeconds(remaining);
+    if (_inactivityCheckTimer != null) return;
+    final interval = remaining < const Duration(seconds: 2)
+        ? const Duration(milliseconds: 40)
+        : const Duration(seconds: 1);
+    _inactivityCheckTimer = Timer.periodic(interval, (_) {
+      if (_disposed || !_isMultiplayer || _isMultiplayerHost) {
+        _cancelInactivityTimer();
+        return;
+      }
+      final deadline = _inactivityDeadline;
+      if (deadline == null || awaitedMultiplayerHumanPlayer == null) {
+        _cancelInactivityTimer();
+        return;
+      }
+      final rem = deadline.difference(DateTime.now());
+      final nextSec = _computeCeilSeconds(rem);
+      if (nextSec != _turnRemainingSeconds) {
+        _turnRemainingSeconds = nextSec;
+        notifyListeners();
+      }
+    });
+  }
+
+  void _syncHostInactivityWatchdogBeforeBroadcast() {
+    if (!_isMultiplayer || !_isMultiplayerHost) return;
+    final awaited = awaitedMultiplayerHumanPlayer;
+    if (awaited == null) {
+      _cancelInactivityTimer();
+      return;
+    }
+    final key =
+        '${awaited.id}|${_phase.index}|$_turnNumber|${awaited.cash}|${awaited.jailFreeCards}|$usedCityBranches|$usedCityCenters|${_auctionState?.currentBid ?? -1}|${_auctionState?.passedIds.length ?? 0}|${_activeTradeOffer?.proposerId ?? ""}';
+    if (key != _trackedAwaitedKey) {
+      _trackedAwaitedKey = key;
+      _armHostInactivityDeadline();
+    }
+  }
+
   void _safeNotify() {
     if (!_disposed) {
       if (_isMultiplayer &&
           _isMultiplayerHost &&
-          _onBroadcastSnapshot != null &&
           _phase != TurnPhase.setup) {
-        _onBroadcastSnapshot!(exportMultiplayerSnapshot());
+        _syncHostInactivityWatchdogBeforeBroadcast();
+        if (_onBroadcastSnapshot != null) {
+          _onBroadcastSnapshot!(exportMultiplayerSnapshot());
+        }
       }
       notifyListeners();
     }
   }
 
+  void pauseTimersOnScreenDispose() {
+    _inactivityCheckTimer?.cancel();
+    _inactivityCheckTimer = null;
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    _cancelInactivityTimer();
     super.dispose();
   }
 }

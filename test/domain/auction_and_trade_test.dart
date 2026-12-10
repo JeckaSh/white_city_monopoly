@@ -36,12 +36,12 @@ void main() {
           ),
         ]);
 
-        // Player A buys tile 1 directly (60 ₽)
+        // Player A buys tile 1 directly (60 млн)
         await vm.rollDiceAndMove(forcedDie1: 1, forcedDie2: 0);
         expect(vm.buyCurrentProperty(), isTrue);
         vm.endTurn();
 
-        // Player B lands on tile 3 (list price 60 ₽) and declines -> opens Auction!
+        // Player B lands on tile 3 (list price 60 млн) and declines -> opens Auction!
         await vm.rollDiceAndMove(forcedDie1: 1, forcedDie2: 2);
         expect(vm.phase, equals(TurnPhase.awaitingBuyDecision));
         vm.skipBuyingProperty();
@@ -55,7 +55,7 @@ void main() {
         expect(vm.activeAuctionBidder!.id, equals('p_1'));
         expect(vm.passAuction(), isTrue);
 
-        // Player A ('p_0') bids +50 ₽ and immediately wins since B already passed!
+        // Player A ('p_0') bids +50 млн and immediately wins since B already passed!
         expect(vm.activeAuctionBidder!.id, equals('p_0'));
         expect(vm.placeAuctionBid(increment: 50), isTrue);
 
@@ -86,7 +86,7 @@ void main() {
           ),
         ]);
 
-        // Human lands on tile 5 (Автостанция «Белый», 200 ₽) and sends it to auction
+        // Human lands on tile 5 (Автостанция «Белый», 200 млн) and sends it to auction
         await vm.rollDiceAndMove(forcedDie1: 2, forcedDie2: 3);
         vm.skipBuyingProperty();
         expect(vm.phase, equals(TurnPhase.auction));
@@ -119,22 +119,22 @@ void main() {
           ),
         ]);
 
-        // A buys tile 1 (brown, 60 ₽)
+        // A buys tile 1 (brown, 60 млн)
         await vm.rollDiceAndMove(forcedDie1: 1, forcedDie2: 0);
         expect(vm.buyCurrentProperty(), isTrue);
         vm.endTurn();
 
-        // B buys tile 3 (brown, 60 ₽)
+        // B buys tile 3 (brown, 60 млн)
         await vm.rollDiceAndMove(forcedDie1: 1, forcedDie2: 2);
         expect(vm.buyCurrentProperty(), isTrue);
         vm.endTurn();
 
-        // A buys tile 6 (lightBlue, 100 ₽)
+        // A buys tile 6 (lightBlue, 100 млн)
         await vm.rollDiceAndMove(forcedDie1: 2, forcedDie2: 3);
         expect(vm.buyCurrentProperty(), isTrue);
         expect(vm.phase, equals(TurnPhase.readyToEndTurn));
 
-        // A proposes trading tile 6 to B in exchange for tile 3 + 20 ₽
+        // A proposes trading tile 6 to B in exchange for tile 3 + 20 млн
         const offer = TradeOffer(
           proposerId: 'p_0',
           recipientId: 'p_1',
@@ -201,7 +201,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 40));
         expect(vm.propertyStateOf(3).ownerId, equals('p_1'));
 
-        // Lopsided offer: Human offers only 20 ₽ for tile 3 (which gives Human a monopoly!)
+        // Lopsided offer: Human offers only 20 млн for tile 3 (which gives Human a monopoly!)
         const unfairOffer = TradeOffer(
           proposerId: 'p_0',
           recipientId: 'p_1',
@@ -210,7 +210,7 @@ void main() {
         );
         expect(vm.evaluateTradeForBot('p_1', unfairOffer).accepted, isFalse);
 
-        // Generous offer: Human offers 220 ₽ for tile 3 (60 ₽ face value + monopoly premium covered)
+        // Generous offer: Human offers 220 млн for tile 3 (60 млн face value + monopoly premium covered)
         const generousOffer = TradeOffer(
           proposerId: 'p_0',
           recipientId: 'p_1',
@@ -328,12 +328,12 @@ void main() {
           expect(hostVm.canControlAuctionTurn, isTrue);
           expect(guestVm.canControlAuctionTurn, isFalse);
 
-          // Host bids 20 ₽ -> Guest's turn to bid!
+          // Host bids 20 млн -> Guest's turn to bid!
           expect(hostVm.placeAuctionBid(increment: 20), isTrue);
           await Future<void>.delayed(const Duration(milliseconds: 30));
           expect(guestVm.canControlAuctionTurn, isTrue);
 
-          // Guest bids +50 ₽ (to 70 ₽) remotely, then Host passes -> Guest wins tile 3!
+          // Guest bids +50 млн (to 70 млн) remotely, then Host passes -> Guest wins tile 3!
           expect(guestVm.placeAuctionBid(increment: 50), isTrue);
           await Future<void>.delayed(const Duration(milliseconds: 30));
           expect(hostVm.auctionState!.currentBid, equals(70));
@@ -343,7 +343,7 @@ void main() {
           expect(hostVm.propertyStateOf(3).ownerId, equals('p_1'));
           expect(guestVm.propertyStateOf(3).ownerId, equals('p_1'));
 
-          // Host proposes buying tile 3 from Guest for 100 ₽; Guest accepts remotely!
+          // Host proposes buying tile 3 from Guest for 100 млн; Guest accepts remotely!
           const trade = TradeOffer(
             proposerId: 'p_0',
             recipientId: 'p_1',
